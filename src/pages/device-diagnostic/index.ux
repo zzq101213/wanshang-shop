@@ -1,0 +1,211 @@
+<template>
+  <div class="page">
+    <text class="title">设备诊断</text>
+    <text class="dev-label">COMMERCIAL DEV ONLY</text>
+
+    <div class="card">
+      <text class="row-label">Device API</text>
+      <text class="status {{deviceStatusClass}}">{{deviceApiStatus}}</text>
+
+      <text class="row-label">Device Code</text>
+      <text class="device-code">{{deviceCode}}</text>
+
+      <text class="row-label">License</text>
+      <text class="license-status">{{licenseStatus}}</text>
+
+      <text class="raw-length">raw device ID length: {{rawDeviceIdLength}}</text>
+      <text class="error-text" if="{{errorMessage}}">{{errorMessage}}</text>
+    </div>
+
+    <input class="retry-button" type="button" value="{{retryLabel}}" onclick="retry" />
+  </div>
+</template>
+
+<script>
+import { createDeviceIdentityService, createStaticDeviceIdProvider } from '../../common/license/deviceIdentityService.js'
+import { createLicenseManager } from '../../common/license/licenseManager.js'
+import { createVelaDeviceIdProvider } from '../../common/license/velaDeviceIdProvider.js'
+import { createVelaStorageAdapter } from '../../common/services/velaStorageAdapter.js'
+
+const deviceIdProvider = createVelaDeviceIdProvider()
+
+function readRawDeviceId(response) {
+  if (typeof response === 'string') return response
+  return response && typeof response.deviceId === 'string' ? response.deviceId : ''
+}
+
+export default {
+  private: {
+    deviceApiStatus: '检查中',
+    deviceStatusClass: 'pending',
+    deviceCode: '--',
+    licenseStatus: 'NOT ACTIVATED',
+    rawDeviceIdLength: 0,
+    errorMessage: '',
+    retryLabel: '重试',
+    loading: false
+  },
+
+  onShow() {
+    this.retry()
+  },
+
+  setDeviceFailure(code) {
+    this.deviceApiStatus = 'FAIL'
+    this.deviceStatusClass = 'failed'
+    this.deviceCode = '--'
+    this.licenseStatus = 'NOT ACTIVATED'
+    this.errorMessage = code || 'DEVICE_ID_UNAVAILABLE'
+  },
+
+  async retry() {
+    if (this.loading) return
+    this.loading = true
+    this.retryLabel = '检查中…'
+    this.deviceApiStatus = '检查中'
+    this.deviceStatusClass = 'pending'
+    this.deviceCode = '--'
+    this.licenseStatus = 'NOT ACTIVATED'
+    this.rawDeviceIdLength = 0
+    this.errorMessage = ''
+
+    let response
+    try {
+      response = await deviceIdProvider.getDeviceId()
+    } catch (error) {
+      this.setDeviceFailure('DEVICE_ID_UNAVAILABLE')
+      this.loading = false
+      this.retryLabel = '重试'
+      return
+    }
+
+    const rawDeviceId = readRawDeviceId(response)
+    this.rawDeviceIdLength = rawDeviceId.length
+    const identityService = createDeviceIdentityService(
+      createStaticDeviceIdProvider(rawDeviceId)
+    )
+    const deviceResult = await identityService.getDeviceCode()
+    if (!deviceResult.ok) {
+      this.setDeviceFailure(deviceResult.code)
+      this.loading = false
+      this.retryLabel = '重试'
+      return
+    }
+
+    this.deviceApiStatus = 'OK'
+    this.deviceStatusClass = 'ready'
+    this.deviceCode = deviceResult.value
+
+    const licenseManager = createLicenseManager({
+      deviceIdentityService: identityService,
+      storageAdapter: createVelaStorageAdapter()
+    })
+    const licenseResult = await licenseManager.getLicenseStatus()
+    this.licenseStatus = licenseResult.ok && licenseResult.activated
+      ? 'ACTIVATED'
+      : 'NOT ACTIVATED'
+    if (!licenseResult.ok) this.errorMessage = licenseResult.code
+
+    this.loading = false
+    this.retryLabel = '重试'
+  }
+}
+</script>
+
+<style>
+.page {
+  width: 336px;
+  height: 480px;
+  padding-top: 18px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fff7ec;
+}
+
+.title {
+  width: 312px;
+  height: 38px;
+  color: #5b4636;
+  font-size: 27px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.dev-label {
+  width: 312px;
+  height: 22px;
+  color: #b8783d;
+  font-size: 11px;
+  text-align: center;
+}
+
+.card {
+  width: 312px;
+  height: 300px;
+  padding: 13px 12px;
+  border-width: 2px;
+  border-color: #e7d8c7;
+  border-radius: 22px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fffdf8;
+}
+
+.row-label {
+  width: 286px;
+  height: 25px;
+  margin-top: 3px;
+  color: #8a7462;
+  font-size: 14px;
+  text-align: center;
+}
+
+.status, .device-code, .license-status {
+  width: 286px;
+  height: 31px;
+  color: #397d75;
+  font-size: 18px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.pending {
+  color: #b8783d;
+}
+
+.failed {
+  color: #a54532;
+}
+
+.device-code {
+  color: #5b4636;
+  font-size: 21px;
+}
+
+.license-status {
+  font-size: 16px;
+}
+
+.raw-length, .error-text {
+  width: 286px;
+  height: 24px;
+  margin-top: 4px;
+  color: #8a7462;
+  font-size: 12px;
+  text-align: center;
+}
+
+.error-text {
+  color: #a54532;
+}
+
+.retry-button {
+  width: 300px;
+  height: 52px;
+  margin-top: 14px;
+  border-radius: 22px;
+  color: #ffffff;
+  font-size: 19px;
+  background-color: #67c7c0;
+}
+</style>

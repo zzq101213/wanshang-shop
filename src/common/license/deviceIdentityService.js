@@ -16,7 +16,7 @@ export function createDeviceIdentityService(deviceIdProvider, backend = seedLice
       } catch (error) {
         return {
           ok: false,
-          code: 'DEVICE_ID_READ_FAILED',
+          code: 'DEVICE_ID_UNAVAILABLE',
           message: '设备信息读取失败',
           cause: String(error && error.message ? error.message : error)
         }

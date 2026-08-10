@@ -1,6 +1,8 @@
 node_modules/
 build/
 dist/
+dist-commercial-dev/
+artifacts/
 sign/
 *.log
 .DS_Store

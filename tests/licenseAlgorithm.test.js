@@ -6,6 +6,9 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 import {
+  DEVICE_CODE_HMAC_DOMAIN,
+  LICENSE_HMAC_DOMAIN,
+  LICENSE_VERSION_DOMAIN,
   generateActivationCode,
   generateDeviceCode,
   normalizeActivationCode,
@@ -14,6 +17,7 @@ import {
 } from '../src/common/license/seedLicenseBackend.js'
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const RAW_DEVICE_A = 'BAND10PRO-DEVICE-A-2026'
 const vectors = JSON.parse(readFileSync(
   resolve(projectRoot, 'tools', 'license-generator', 'test-vectors.json'),
   'utf8'
@@ -43,9 +47,11 @@ test('device code generation is stable and hides raw identifier', () => {
 
 test('code normalization ignores spaces, hyphens, and letter case', () => {
   const vector = vectors[0]
-  assert.equal(normalizeDeviceCode(' ws wewd wqgk ').value, vector.deviceCode)
-  assert.equal(normalizeActivationCode(' cacy 3q96 f9ng ').value, vector.activationCode)
-  assert.equal(verifyActivationCode('wswewdwqgk', 'cacy3q96f9ng').ok, true)
+  const looseDeviceCode = ` ${vector.deviceCode.toLowerCase().replace(/-/g, ' ')} `
+  const looseActivationCode = ` ${vector.activationCode.toLowerCase().replace(/-/g, ' ')} `
+  assert.equal(normalizeDeviceCode(looseDeviceCode).value, vector.deviceCode)
+  assert.equal(normalizeActivationCode(looseActivationCode).value, vector.activationCode)
+  assert.equal(verifyActivationCode(looseDeviceCode, looseActivationCode).ok, true)
 })
 
 test('different device code cannot verify another device activation', () => {
@@ -64,6 +70,24 @@ test('single-character mutation, empty input, and ambiguous characters fail', ()
 test('device and activation checksums reject malformed codes', () => {
   assert.equal(normalizeDeviceCode('WS-WEWD-WQG2').ok, false)
   assert.equal(normalizeActivationCode('CACY-3Q96-F9N2').ok, false)
+})
+
+test('permanent full license domain is independent from game versions', () => {
+  assert.equal(LICENSE_VERSION_DOMAIN, 'WRIST_SHOP_FULL_V1')
+  assert.equal(DEVICE_CODE_HMAC_DOMAIN, 'DEVICE_CODE_V1')
+  assert.equal(LICENSE_HMAC_DOMAIN, 'LICENSE_PERMANENT_FULL_V1')
+  assert.notEqual(DEVICE_CODE_HMAC_DOMAIN, LICENSE_HMAC_DOMAIN)
+
+  const device = generateDeviceCode(RAW_DEVICE_A)
+  assert.equal(device.ok, true)
+  const activation = generateActivationCode(device.value)
+  assert.equal(activation.ok, true)
+  for (const gameVersion of ['1.3.20', '1.4.0', '2.0.0']) {
+    assert.equal(
+      verifyActivationCode(device.value, activation.value, { gameVersion }).ok,
+      true
+    )
+  }
 })
 
 test('seller CLI output matches shared test vectors', () => {

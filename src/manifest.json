@@ -18,6 +18,14 @@
     },
     {
       "name": "system.vibrator"
+    },
+    {
+      "name": "system.device"
+    }
+  ],
+  "permissions": [
+    {
+      "name": "hapjs.permission.DEVICE_INFO"
     }
   ],
   "config": {
@@ -25,8 +33,11 @@
     "designWidth": 336
   },
   "router": {
-    "entry": "pages/home",
+    "entry": "pages/device-diagnostic",
     "pages": {
+      "pages/device-diagnostic": {
+        "component": "index"
+      },
       "pages/home": {
         "component": "index"
       },

@@ -1,6 +1,8 @@
 export const LICENSE_TYPE = 'PERMANENT_FULL'
-export const LICENSE_VERSION_DOMAIN = 'WRISTSHOP-COMMERCIAL-V1'
+export const LICENSE_VERSION_DOMAIN = 'WRIST_SHOP_FULL_V1'
 export const LICENSE_BACKEND_ID = 'SEED-HMAC-SHA256-V1'
+export const DEVICE_CODE_HMAC_DOMAIN = 'DEVICE_CODE_V1'
+export const LICENSE_HMAC_DOMAIN = 'LICENSE_PERMANENT_FULL_V1'
 
 const CODE_ALPHABET = '2346789ABCDEFGHJKMNPQRTUVWXYZ'
 const DEVICE_CODE_PREFIX = 'WS'
@@ -266,7 +268,7 @@ export function generateDeviceCode(rawDeviceId) {
   if (!normalized || normalized.length > 128) {
     return error('INVALID_DEVICE_ID', '无法生成设备码')
   }
-  const digest = hmacSha256(`DEVICE|${LICENSE_VERSION_DOMAIN}|${normalized}`)
+  const digest = hmacSha256(`${DEVICE_CODE_HMAC_DOMAIN}|${LICENSE_VERSION_DOMAIN}|${normalized}`)
   const payload = digestSymbols(digest, 7)
   const symbols = payload + checksumSymbol(payload, 11)
   return { ok: true, value: `${DEVICE_CODE_PREFIX}-${formatGroups(symbols, 4)}` }
@@ -276,7 +278,7 @@ export function generateActivationCode(deviceCode) {
   const normalizedDevice = normalizeDeviceCode(deviceCode)
   if (!normalizedDevice.ok) return normalizedDevice
   const digest = hmacSha256(
-    `LICENSE|${LICENSE_VERSION_DOMAIN}|${LICENSE_TYPE}|${normalizedDevice.compact}`
+    `${LICENSE_HMAC_DOMAIN}|${LICENSE_VERSION_DOMAIN}|${LICENSE_TYPE}|${normalizedDevice.compact}`
   )
   const payload = digestSymbols(digest, 11)
   return { ok: true, value: formatGroups(payload + checksumSymbol(payload, 23), 4) }
