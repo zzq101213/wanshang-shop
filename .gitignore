@@ -2,6 +2,7 @@ node_modules/
 build/
 dist/
 dist-commercial-dev/
+dist-commercial-release/
 artifacts/
 sign/
 *.log

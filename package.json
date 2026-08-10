@@ -22,14 +22,18 @@
     "test:structural": "node scripts/run-node-tests.mjs tests/stress100.test.js",
     "test:determinism": "node scripts/run-node-tests.mjs tests/determinism.test.js",
     "test:startup-bundle": "node scripts/check-startup-bundle.mjs",
+    "commercial:gate": "node scripts/commercial-release-gate.mjs --mode dev",
+    "commercial:gate:dev": "node scripts/commercial-release-gate.mjs --mode dev",
+    "commercial:gate:release": "node scripts/commercial-release-gate.mjs --mode release",
     "test:milestone1": "node scripts/run-node-tests.mjs tests/gameState.test.js tests/economy.test.js tests/orderResolver.test.js tests/saveService.test.js tests/basicFlow.test.js",
     "test:milestone2": "node scripts/run-node-tests.mjs tests/orderResolver.test.js tests/comboEngine.test.js tests/customerGenerator.test.js tests/gameFlowFeedback.test.js",
     "test:milestone3": "node scripts/run-node-tests.mjs tests/dayStrategy.test.js tests/upgrades.test.js tests/yesterdayPlan.test.js",
     "test:milestone4": "node scripts/run-node-tests.mjs tests/challengeEngine.test.js tests/customerPlanValidator.test.js tests/dayGenerator.test.js tests/endingResolver.test.js",
     "test:milestone5": "node scripts/run-node-tests.mjs tests/randomService.test.js tests/configValidator.test.js tests/saveValidator.test.js tests/stateValidator.test.js tests/gameTimer.test.js tests/recovery.test.js",
-    "lint": "eslint --format stylish --ext .js src/common src/constants tests"
+    "lint": "node node_modules/eslint/bin/eslint.js --format stylish --ext .js src/common src/constants tests"
   },
-  "devDependencies": {
+    "devDependencies": {
+    "eslint": "^8.57.1",
     "@aiot-toolkit/jsc": "^1.0.3",
     "aiot-toolkit": "^2.0.5"
   }

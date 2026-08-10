@@ -1,0 +1,42 @@
+{
+  "baselineCommit": "5ea7bbd4f9018e0806544a2e6f0ccc98f5f03930",
+  "businessPath": "src/pages/business/index.ux",
+  "businessWorkingTreeSha256": "0B266E2DF024FA0E5F4913D73479BB858F6AEDD7DDA339496DC60AAA72108BD2",
+  "m3FinalArtifactSha256": "EF8E7EADB6EAFD738BB069EFEB45B2563F5D1FAED39FF158212279984BFA6612",
+  "m3FinalArtifactName": "com.hunoi.wristshop.debug.1.3.20.rpk",
+  "version": { "versionName": "1.3.20", "versionCode": 44, "package": "com.hunoi.wristshop" },
+  "licenseDomains": {
+    "version": "WRIST_SHOP_FULL_V1",
+    "device": "DEVICE_CODE_V1",
+    "license": "LICENSE_PERMANENT_FULL_V1"
+  },
+  "rpkMaxBytesExclusive": 2097152,
+  "productionAllowPrefixes": [
+    "src/app.ux",
+    "src/manifest.json",
+    "src/constants/routes.js",
+    "src/common/license/",
+    "src/pages/activation/",
+    "src/pages/device-diagnostic/"
+  ],
+  "frozenProductionPrefixes": [
+    "src/common/config/",
+    "src/common/core/",
+    "src/common/services/",
+    "src/common/validation/",
+    "src/common/assets/",
+    "src/common/style.css",
+    "src/pages/briefing/",
+    "src/pages/business/",
+    "src/pages/ending/",
+    "src/pages/home/",
+    "src/pages/rules/",
+    "src/pages/settings/",
+    "src/pages/settlement/",
+    "src/pages/stock/",
+    "src/package.json"
+  ],
+  "devOnlyTerms": ["COMMERCIAL DEV ONLY", "clearActivationForDev", "Device Diagnostic", "devMode", "debugRoute", "testRoute", "mockDevice", "fakeDeviceId", "bypassLicense"],
+  "sellerPathTerms": ["tools/license-generator/", "generate-license.mjs", "batch generator", "seller README", "licenses.csv", "devices.txt", "seller-only CLI"],
+  "sourceSecretTerms": ["seed", "secret", "private", "hmac", "generator"]
+}

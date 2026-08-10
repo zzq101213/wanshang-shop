@@ -2,6 +2,7 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
 
 const projectRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 const editionConfigPath = join(projectRoot, 'src', 'common', 'config', 'edition.js')
@@ -47,29 +48,43 @@ try {
   // SDK source tree as CommonJS to ensure recursive imports are bundled.
   writeFileSync(sourceModuleTypePath, '{\n  "type": "commonjs"\n}\n', 'utf8')
 
-  const executable = join(
+  const isolatedReleasePath = process.env.WRIST_SHOP_RELEASE_PATH
+  const isolatedOutputPath = process.env.WRIST_SHOP_OUTPUT_PATH
+  if (isolatedReleasePath || isolatedOutputPath) {
+    const require = createRequire(import.meta.url)
+    const { CompileMode, VelaUxBuilder } = require('aiot-toolkit')
+    const builder = new VelaUxBuilder()
+    await builder.build(projectRoot, {
+      mode: command === 'release' ? CompileMode.PRODUCTION : CompileMode.DEVELOPMENT,
+      releasePath: isolatedReleasePath || './dist',
+      outputPath: isolatedOutputPath || './build'
+    })
+    process.exitCode = 0
+  } else {
+    const executable = join(
     projectRoot,
     'node_modules',
     'aiot-toolkit',
     'lib',
     'bin.js'
-  )
-  const commandArgs = process.versions.electron
-    ? [
-        '-e',
-        `process.defaultApp=true;process.argv.splice(1,0,${JSON.stringify(executable)});require(${JSON.stringify(executable)})`,
-        command
-      ]
-    : [executable, command]
-  const result = spawnSync(process.execPath, commandArgs, {
-    cwd: projectRoot,
-    env: process.versions.electron
-      ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
-      : process.env,
-    stdio: 'inherit'
-  })
-  if (result.error) throw result.error
-  process.exitCode = result.status === null ? 1 : result.status
+    )
+    const commandArgs = process.versions.electron
+      ? [
+          '-e',
+          `process.defaultApp=true;process.argv.splice(1,0,${JSON.stringify(executable)});require(${JSON.stringify(executable)})`,
+          command
+        ]
+      : [executable, command]
+    const result = spawnSync(process.execPath, commandArgs, {
+      cwd: projectRoot,
+      env: process.versions.electron
+        ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+        : process.env,
+      stdio: 'inherit'
+    })
+    if (result.error) throw result.error
+    process.exitCode = result.status === null ? 1 : result.status
+  }
 } finally {
   writeFileSync(manifestPath, originalManifest, 'utf8')
   writeFileSync(activeEditionPath, originalActiveEdition, 'utf8')
