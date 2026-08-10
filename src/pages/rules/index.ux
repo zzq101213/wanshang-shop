@@ -1,0 +1,88 @@
+<template>
+  <div class="page">
+    <text class="title">游戏规则</text>
+    <div class="card">
+      <text class="rule-title">每天先完成进货</text>
+      <text class="rule-line">再开始45秒营业</text>
+      <text class="rule-line">按顾客需求点击商品</text>
+      <text class="rule-line">拿错、缺货或超时</text>
+      <text class="rule-line">都会损失人气</text>
+      <text class="rule-line">库存会保留到下一天</text>
+      <text class="rule-line">完成3天获得体验评价</text>
+    </div>
+    <input class="button" type="button" value="知道了" onclick="goBack" />
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+
+export default {
+  goBack() {
+    router.back()
+  }
+}
+</script>
+
+<style>
+.page {
+  width: 336px;
+  height: 480px;
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  padding-top: 18px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fff7ec;
+}
+
+.title {
+  width: 312px;
+  height: 42px;
+  color: #5b4636;
+  font-size: 27px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.card {
+  width: 312px;
+  height: 286px;
+  margin-top: 10px;
+  padding: 15px 10px;
+  border-width: 2px;
+  border-color: #e7d8c7;
+  border-radius: 20px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fffdf8;
+}
+
+.rule-title, .rule-line {
+  width: 286px;
+  height: 34px;
+  text-align: center;
+}
+
+.rule-title {
+  color: #d97825;
+  font-size: 19px;
+  font-weight: bold;
+}
+
+.rule-line {
+  color: #6b5b4d;
+  font-size: 16px;
+}
+
+.button {
+  width: 300px;
+  height: 52px;
+  margin-top: 13px;
+  border-radius: 22px;
+  background-color: #67c7c0;
+  color: #ffffff;
+  font-size: 20px;
+}
+</style>

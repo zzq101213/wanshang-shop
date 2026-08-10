@@ -1,0 +1,91 @@
+<template>
+  <div class="page">
+    <text class="title">{{buildLabel}}</text>
+    <div class="card">
+      <text class="row">版本 v{{versionName}}</text>
+      <text class="row">Build {{versionCode}}</text>
+      <text class="row">Save Schema {{schemaVersion}}</text>
+      <text class="row">{{milestone}}</text>
+    </div>
+    <input class="button" type="button" value="返回" onclick="goBack" />
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+import { versionConfig } from '../../common/config/version.js'
+
+export default {
+  private: {
+    versionName: '',
+    versionCode: 0,
+    schemaVersion: 0,
+    milestone: '',
+    buildLabel: ''
+  },
+  onShow() {
+    this.versionName = versionConfig.versionName
+    this.versionCode = versionConfig.versionCode
+    this.schemaVersion = versionConfig.schemaVersion
+    this.milestone = versionConfig.milestone
+    this.buildLabel = versionConfig.buildLabel
+  },
+  goBack() {
+    router.back()
+  }
+}
+</script>
+
+<style>
+.page {
+  width: 336px;
+  height: 480px;
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  padding-top: 18px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fff7ec;
+}
+
+.title {
+  width: 312px;
+  height: 42px;
+  color: #5b4636;
+  font-size: 26px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.card {
+  width: 312px;
+  height: 180px;
+  margin-top: 10px;
+  padding: 15px 8px;
+  border-width: 2px;
+  border-color: #e7d8c7;
+  border-radius: 20px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fffdf8;
+}
+
+.row {
+  width: 292px;
+  height: 32px;
+  text-align: center;
+  color: #6b5b4d;
+  font-size: 17px;
+}
+
+.button {
+  width: 300px;
+  height: 52px;
+  margin-top: 14px;
+  border-radius: 22px;
+  background-color: #67c7c0;
+  color: #ffffff;
+  font-size: 20px;
+}
+</style>

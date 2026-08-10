@@ -1,0 +1,36 @@
+{
+  "name": "wrist-shop",
+  "version": "1.0.0",
+  "description": "腕上小卖部 Xiaomi Vela JS 离线经营游戏",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "aiot start --watch",
+    "build": "node scripts/build-edition.js full build",
+    "build:full": "node scripts/build-edition.js full build",
+    "build:trial": "node scripts/build-edition.js trial build",
+    "release": "node scripts/build-edition.js full release",
+    "release:full": "node scripts/build-edition.js full release",
+    "release:trial": "node scripts/build-edition.js trial release",
+    "test": "node scripts/run-node-tests.mjs --suite=fast tests/*.test.js",
+    "test:fast": "node scripts/run-node-tests.mjs --suite=fast tests/*.test.js",
+    "test:heavy": "node scripts/run-node-tests.mjs tests/demandDiversity.test.js",
+    "test:economy": "node scripts/run-node-tests.mjs tests/ecoStress.test.js",
+    "test:structural": "node scripts/run-node-tests.mjs tests/stress100.test.js",
+    "test:determinism": "node scripts/run-node-tests.mjs tests/determinism.test.js",
+    "test:startup-bundle": "node scripts/check-startup-bundle.mjs",
+    "test:milestone1": "node scripts/run-node-tests.mjs tests/gameState.test.js tests/economy.test.js tests/orderResolver.test.js tests/saveService.test.js tests/basicFlow.test.js",
+    "test:milestone2": "node scripts/run-node-tests.mjs tests/orderResolver.test.js tests/comboEngine.test.js tests/customerGenerator.test.js tests/gameFlowFeedback.test.js",
+    "test:milestone3": "node scripts/run-node-tests.mjs tests/dayStrategy.test.js tests/upgrades.test.js tests/yesterdayPlan.test.js",
+    "test:milestone4": "node scripts/run-node-tests.mjs tests/challengeEngine.test.js tests/customerPlanValidator.test.js tests/dayGenerator.test.js tests/endingResolver.test.js",
+    "test:milestone5": "node scripts/run-node-tests.mjs tests/randomService.test.js tests/configValidator.test.js tests/saveValidator.test.js tests/stateValidator.test.js tests/gameTimer.test.js tests/recovery.test.js",
+    "lint": "eslint --format stylish --ext .js src/common src/constants tests"
+  },
+  "devDependencies": {
+    "@aiot-toolkit/jsc": "^1.0.3",
+    "aiot-toolkit": "^2.0.5"
+  }
+}

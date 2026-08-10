@@ -1,0 +1,703 @@
+<template>
+  <div class="page">
+    <div if="{{needsRestart}}" class="restart-card">
+      <text class="title">恢复营业</text>
+      <text class="hint">上次营业未完成</text>
+      <text class="hint">将从当天开始重新进行</text>
+      <input class="button" type="button" value="确认重新营业" onclick="confirmRestart" />
+    </div>
+    <div if="{{!needsRestart}}" class="business-content">
+      <div class="top-row">
+        <text class="top-metric">{{businessSeconds}}秒</text>
+        <text class="top-metric">金币 {{coins}}</text>
+        <text class="top-metric">顾客 {{servedCustomers}}</text>
+        <div class="pause-button" onclick="openPause"><text class="pause-label">暂停</text></div>
+      </div>
+      <div class="secondary-status">
+        <text class="secondary-metric">人气 {{popularity}}</text>
+        <text class="secondary-metric">连击 {{combo}}</text>
+      </div>
+      <text class="challenge-text">{{challengeStatus}}</text>
+      <div class="{{customerCardClass}}">
+        <text class="emergency-text" if="{{isEmergency}}">紧急订单 ×2</text>
+        <image class="customer-image" src="{{customerImage}}"></image>
+        <text class="customer-name">{{customerName}}</text>
+        <text class="order-text">{{orderText}}</text>
+        <text class="wait-text">等待 {{waitSeconds}} 秒</text>
+      </div>
+      <div class="product-row">
+        <input class="product-button" type="button" value="{{shelfLabel0}}" onclick="sellShelf(0)" if="{{showShelf0}}" />
+        <input class="product-button" type="button" value="{{shelfLabel1}}" onclick="sellShelf(1)" if="{{showShelf1}}" />
+      </div>
+      <div class="product-row">
+        <input class="product-button" type="button" value="{{shelfLabel2}}" onclick="sellShelf(2)" if="{{showShelf2}}" />
+        <input class="product-button" type="button" value="{{shelfLabel3}}" onclick="sellShelf(3)" if="{{showShelf3}}" />
+      </div>
+      <text class="feedback-text">{{feedback}}</text>
+    </div>
+    <div class="pause-panel" if="{{isPaused}}">
+      <text class="pause-title">暂停营业</text>
+      <text class="pause-hint">返回主页后，本次营业会从当天开始重新进行。</text>
+      <text class="pause-error" if="{{pauseMessage}}">{{pauseMessage}}</text>
+      <input class="pause-action pause-primary" type="button" value="继续营业" onclick="continueBusiness" />
+      <input class="pause-action" type="button" value="保存并返回主页" onclick="saveAndReturnHome" />
+      <input class="pause-action" type="button" value="重新开始当天" onclick="restartDay" />
+      <input class="pause-action pause-secondary" type="button" value="返回主页" onclick="returnHome" />
+    </div>
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+import { createGameTimer } from '../../common/core/gameTimer.js'
+import { products } from '../../common/config/products.js'
+import { customers } from '../../common/config/customers.js'
+import { balanceConfig } from '../../common/config/balance.js'
+import { challenges } from '../../common/config/challenges.js'
+import { ROUTES } from '../../constants/routes.js'
+
+export default {
+  private: {
+    needsRestart: false,
+    isPaused: false,
+    pauseMessage: '',
+    businessSeconds: 45,
+    waitSeconds: 0,
+    coins: 0,
+    popularity: 50,
+    combo: 0,
+    servedCustomers: 0,
+    shelfProductIds: [],
+    shelfNames: [],
+    shelfStocks: [],
+    showShelf0: false,
+    showShelf1: false,
+    showShelf2: false,
+    showShelf3: false,
+    shelfLabel0: '',
+    shelfLabel1: '',
+    shelfLabel2: '',
+    shelfLabel3: '',
+    customerImage: '/common/assets/customers/student.png',
+    customerName: '准备开门',
+    orderText: '第一位顾客马上到',
+    challengeStatus: '',
+    customerCardClass: 'customer-card',
+    isEmergency: false,
+    feedback: '',
+    currentOrderItems: [],
+    currentOrderRemaining: null
+  },
+
+  onInit() {
+    this.timer = createGameTimer()
+    this.planIndex = -1
+    this.currentOrder = null
+    this.customerStartAt = 0
+    this.businessOpen = false
+    this.finishing = false
+    this.runtimeStarted = false
+    this.businessSessionId = 1
+    this.unsubscribeLifecycle = this.$app.$def.lifecycle.subscribe({
+      onPause: () => this.timer.pause(),
+      onResume: () => {
+        if (!this.isPaused && !this.needsRestart) this.timer.resume()
+      }
+    })
+  },
+
+  onShow() {
+    const state = this.$app.$def.game.getState()
+    this.needsRestart = state.phase === 'BUSINESS_RESTART'
+    if (!this.needsRestart) {
+      if (this.runtimeStarted) {
+        if (!this.isPaused) this.timer.resume()
+      } else {
+        this.startRuntime()
+      }
+    }
+  },
+
+  onBackPress() {
+    this.openPause()
+    return true
+  },
+
+  openPause() {
+    if (this.needsRestart || this.finishing || this.isPaused) return
+    this.timer.pause()
+    this.isPaused = true
+    this.pauseMessage = ''
+  },
+
+  continueBusiness() {
+    if (!this.isPaused) return
+    this.isPaused = false
+    this.pauseMessage = ''
+    this.timer.resume()
+  },
+
+  async saveAndReturnHome() {
+    if (!this.isPaused) return
+    const result = await this.$app.$def.game.saveBusinessAndPrepareRestart()
+    if (!result.ok) {
+      this.pauseMessage = result.message || '保存失败，请重试'
+      return
+    }
+    this.stopRuntime()
+    this.goHome()
+  },
+
+  async restartDay() {
+    if (!this.isPaused) return
+    const result = await this.$app.$def.game.restartCurrentBusiness()
+    if (!result.ok) {
+      this.pauseMessage = result.message
+      return
+    }
+    this.isPaused = false
+    this.pauseMessage = ''
+    this.businessSessionId += 1
+    this.startRuntime()
+  },
+
+  returnHome() {
+    if (!this.isPaused) return
+    const result = this.$app.$def.game.prepareBusinessRestart()
+    if (!result.ok) {
+      this.$app.$def.game.forceBusinessAbandon()
+    }
+    this.stopRuntime()
+    this.goHome()
+  },
+
+  stopRuntime() {
+    this.timer.destroy()
+    this.runtimeStarted = false
+    this.businessOpen = false
+    this.businessSessionId += 1
+  },
+
+  goHome() {
+    router.push({
+      uri: ROUTES.HOME,
+      params: { ___PARAM_LAUNCH_FLAG___: 'clearTask' }
+    })
+  },
+
+  async confirmRestart() {
+    const result = await this.$app.$def.game.restartBusiness()
+    if (!result.ok) {
+      this.feedback = result.message
+      return
+    }
+    this.needsRestart = false
+    this.startRuntime()
+  },
+
+  startRuntime() {
+    this.timer.destroy()
+    this.isPaused = false
+    this.pauseMessage = ''
+    this.planIndex = -1
+    this.currentOrder = null
+    this.businessOpen = true
+    this.finishing = false
+    this.runtimeStarted = true
+    this.feedback = '营业开始'
+    this.refreshState()
+    const sid = this.businessSessionId
+    this.timer.startBusiness(balanceConfig.businessDurationSeconds * 1000, {
+      onTick: (remainingMs) => {
+        if (this.businessSessionId !== sid) return
+        this.businessSeconds = Math.ceil(remainingMs / 1000)
+      },
+      onEnd: () => {
+        if (this.businessSessionId !== sid) return
+        this.businessOpen = false
+        if (!this.currentOrder) this.finishBusiness()
+      }
+    })
+    const state = this.$app.$def.game.getState()
+    const first = state.currentDay.customerPlan[0]
+    this.timer.schedule(first ? first.baseSpawnDelayMs : 1000, () => {
+      if (this.businessSessionId !== sid) return
+      this.showNextCustomer()
+    })
+  },
+
+  showNextCustomer() {
+    if (!this.businessOpen || this.currentOrder) return
+    const state = this.$app.$def.game.getState()
+    const nextIndex = this.planIndex + 1
+    const order = state.currentDay.customerPlan[nextIndex]
+    if (!order) return
+    this.planIndex = nextIndex
+    this.currentOrder = order
+
+    const items = Array.isArray(order.items) ? order.items : [{ productId: order.productId || 'candy', quantity: 1 }]
+    const shelf = state.currentDay ? state.currentDay.shelfProductIds || [] : []
+    const unshelved = items.filter((it) => shelf.length > 0 && !shelf.includes(it.productId))
+    if (unshelved.length > 0) {
+      const names = unshelved.map((it) => {
+        const p = products[it.productId]
+        return p ? p.name : it.productId
+      }).join('、')
+      this.dismissCustomer('未上架：' + names)
+      return
+    }
+    const outOfStock = items.filter((it) => (Number(state.inventory[it.productId]) || 0) < (it.quantity || 1))
+    if (outOfStock.length > 0) {
+      const names = outOfStock.map((it) => {
+        const p = products[it.productId]
+        const stock = Number(state.inventory[it.productId]) || 0
+        return (p ? p.name : it.productId) + '需' + (it.quantity || 1) + '存' + stock
+      }).join(' ')
+      this.dismissCustomer('缺货：' + names)
+      return
+    }
+
+    this.$app.$def.game.notifyCustomerAppeared(nextIndex)
+    this.customerStartAt = Date.now()
+    const customer = customers[order.customerType]
+    this.customerName = customer.name
+    this.customerImage = `/common/assets/customers/${order.customerType}.png`
+    this.$app.$def.game.setCurrentOrderRemaining(JSON.parse(JSON.stringify(items)))
+    this.orderText = '要：' + items.map((it) => {
+      const p = products[it.productId]
+      return (p ? p.name : it.productId) + ' ×' + (it.quantity || 1)
+    }).join(' · ')
+    this.currentOrderItems = JSON.parse(JSON.stringify(items))
+    this.isEmergency = order.isEmergency === true
+    this.customerCardClass = order.isEmergency ? 'customer-card emergency-card' : 'customer-card'
+    this.feedback = ''
+    if (order.isEmergency) this.$app.$def.game.vibrate('SHORT')
+    const sid = this.businessSessionId
+    this.timer.startCustomer(order.waitSeconds * 1000, {
+      preventTimeout: order.preventTimeout,
+      onTick: (remainingMs) => {
+        if (this.businessSessionId !== sid) return
+        this.waitSeconds = Math.ceil(remainingMs / 1000)
+      },
+      onTimeout: () => {
+        if (this.businessSessionId !== sid) return
+        this.resolveCurrent(null, true)
+      }
+    })
+  },
+
+  sellShelf(index) {
+    const pid = this.shelfProductIds[index]
+    if (!pid) return
+    this.resolveCurrent(pid, false)
+  },
+
+  async dismissCustomer(reason) {
+    if (this.dismissing) return
+    this.dismissing = true
+    this.timer.clearCustomer()
+    this.$app.$def.game.setCurrentOrderRemaining(null)
+    this.isEmergency = false
+    this.customerCardClass = 'customer-card'
+    this.customerName = '顾客离开了'
+    this.orderText = reason
+    this.feedback = reason
+    this.waitSeconds = 0
+    await this.$app.$def.game.resolveCurrentOrder(this.planIndex, null, 0, true)
+    this.currentOrder = null
+    this.refreshState()
+    this.dismissing = false
+    const state = this.$app.$def.game.getState()
+    const next = state.currentDay.customerPlan[this.planIndex + 1]
+    if (next) {
+      if (!this.businessOpen) return
+      const sid = this.businessSessionId
+      this.timer.schedule(800, () => {
+        if (this.businessSessionId !== sid) return
+        this.showNextCustomer()
+      })
+    } else {
+      const sid = this.businessSessionId
+      this.timer.schedule(400, () => {
+        if (this.businessSessionId !== sid) return
+        this.finishBusiness()
+      })
+    }
+  },
+
+  resolveCurrent(productId, timedOut) {
+    if (this.isPaused || !this.currentOrder) return
+    const elapsedSeconds = Math.max(0, (Date.now() - this.customerStartAt) / 1000)
+    const order = this.currentOrder
+    const remaining = this.$app.$def.game.getCurrentOrderRemaining()
+    if (!remaining || remaining.length === 0) {
+      if (timedOut) {
+        this.dismissCustomer('超时')
+        return
+      }
+      this.feedback = '订单异常'
+      return
+    }
+
+    if (timedOut) {
+      this.dismissCustomer('超时')
+      return
+    }
+
+    const itemIndex = remaining.findIndex((it) => it.productId === productId && it.quantity > 0)
+    if (itemIndex < 0) {
+      this.feedback = '拿错了'
+      return
+    }
+
+    remaining[itemIndex].quantity -= 1
+    if (remaining[itemIndex].quantity <= 0) remaining.splice(itemIndex, 1)
+    this.$app.$def.game.setCurrentOrderRemaining(remaining)
+
+    if (remaining.length === 0) {
+      const result = this.$app.$def.game.resolveCurrentOrder(this.planIndex, null, elapsedSeconds, false)
+      if (!result.ok) { this.feedback = result.message; return }
+      this.$app.$def.game.vibrate(result.outcome.vibration)
+      this.feedback = result.outcome.message
+      if (result.businessShouldEnd) this.businessOpen = false
+      this.timer.clearCustomer()
+      this.currentOrder = null
+      this.$app.$def.game.setCurrentOrderRemaining(null)
+      this.currentOrderItems = []
+      this.isEmergency = false
+      this.customerCardClass = 'customer-card'
+      this.customerName = '下一位顾客'
+      this.orderText = this.businessOpen ? '正在路上' : '营业结束'
+      this.waitSeconds = 0
+      this.refreshState()
+      if (!this.businessOpen) { this.finishBusiness(); return }
+      const state = this.$app.$def.game.getState()
+      const next = state.currentDay.customerPlan[this.planIndex + 1]
+      if (next) {
+        const sid = this.businessSessionId
+        this.timer.schedule(next.baseSpawnDelayMs, () => { if (this.businessSessionId !== sid) return; this.showNextCustomer() })
+      } else {
+        const sid = this.businessSessionId
+        this.timer.schedule(400, () => { if (this.businessSessionId !== sid) return; this.finishBusiness() })
+      }
+      return
+    }
+
+    const remainText = remaining.map((it) => {
+      const p = products[it.productId]
+      return (p ? p.name : it.productId) + ' ×' + it.quantity
+    }).join(' · ')
+    this.orderText = '要：' + remainText
+    this.feedback = (products[productId] ? products[productId].name : productId) + ' ✓'
+    this.refreshState()
+  },
+
+  refreshState() {
+    const state = this.$app.$def.game.getState()
+    this.coins = state.coins
+    this.popularity = state.popularity
+    this.combo = state.currentDay ? state.currentDay.currentCombo : 0
+    this.servedCustomers = state.currentDay ? state.currentDay.successfulOrders : 0
+    const shelf = state.currentDay ? state.currentDay.shelfProductIds || [] : []
+    this.shelfProductIds = shelf
+    this.showShelf0 = shelf.length > 0
+    this.showShelf1 = shelf.length > 1
+    this.showShelf2 = shelf.length > 2
+    this.showShelf3 = shelf.length > 3
+    for (let i = 0; i < 4; i++) {
+      const pid = shelf[i]
+      if (pid && products[pid]) {
+        const label = products[pid].name + ' x' + (state.inventory[pid] || 0)
+        if (i === 0) this.shelfLabel0 = label
+        if (i === 1) this.shelfLabel1 = label
+        if (i === 2) this.shelfLabel2 = label
+        if (i === 3) this.shelfLabel3 = label
+      }
+    }
+    const day = state.currentDay
+    if (day && day.challengeId) {
+      const status = day.challengeFailed ? '失败' : day.challengeCompleted ? '完成' : '进行中'
+      this.challengeStatus = `${challenges[day.challengeId].name}：${status}`
+    } else {
+      this.challengeStatus = ''
+    }
+  },
+
+  async finishBusiness() {
+    if (this.finishing) return
+    this.finishing = true
+    this.runtimeStarted = false
+    this.timer.destroy()
+    const result = await this.$app.$def.game.endBusiness()
+    if (!result.ok) {
+      this.finishing = false
+      this.feedback = result.message
+      return
+    }
+    router.push({ uri: ROUTES.SETTLEMENT })
+  },
+
+  onDestroy() {
+    if (this.timer) this.timer.destroy()
+    if (this.unsubscribeLifecycle) this.unsubscribeLifecycle()
+  }
+}
+</script>
+
+<style>
+.page {
+  width: 336px;
+  height: 480px;
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fff7ec;
+}
+
+.business-content {
+  width: 336px;
+  height: 480px;
+  padding-top: 6px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fff7ec;
+}
+
+.top-row {
+  width: 316px;
+  height: 44px;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  border-width: 1px;
+  border-color: #e7d8c7;
+  border-radius: 16px;
+  background-color: #fffdf8;
+}
+
+.top-metric {
+  width: 70px;
+  height: 40px;
+  color: #5b4636;
+  font-size: 13px;
+  text-align: center;
+}
+
+.pause-button {
+  width: 78px;
+  height: 40px;
+  border-radius: 14px;
+  background-color: #67c7c0;
+}
+
+.pause-label {
+  width: 78px;
+  height: 40px;
+  color: #ffffff;
+  font-size: 15px;
+  text-align: center;
+}
+
+.secondary-status {
+  width: 300px;
+  height: 25px;
+  margin-top: 3px;
+  flex-direction: row;
+  justify-content: center;
+}
+
+.secondary-metric {
+  width: 145px;
+  height: 25px;
+  color: #6b5b4d;
+  font-size: 14px;
+  text-align: center;
+}
+
+.challenge-text {
+  width: 300px;
+  height: 22px;
+  color: #8a7462;
+  font-size: 13px;
+  text-align: center;
+}
+
+.pause-panel {
+  position: absolute;
+  top: 0px;
+  width: 316px;
+  height: 456px;
+  margin-top: 10px;
+  padding: 12px 10px;
+  border-width: 2px;
+  border-color: #d6ba8a;
+  border-radius: 20px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fffdf8;
+}
+
+.pause-title {
+  width: 290px;
+  height: 40px;
+  color: #493a2d;
+  font-size: 25px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.pause-hint {
+  width: 286px;
+  height: 58px;
+  color: #6f5a45;
+  font-size: 15px;
+  text-align: center;
+}
+
+.pause-error {
+  width: 286px;
+  height: 28px;
+  color: #b33f3f;
+  font-size: 15px;
+  text-align: center;
+}
+
+.pause-action {
+  width: 286px;
+  height: 56px;
+  margin-top: 8px;
+  border-radius: 20px;
+  background-color: #ffd696;
+  color: #493a2d;
+  font-size: 18px;
+}
+
+.pause-primary {
+  background-color: #4faf9f;
+  color: #ffffff;
+}
+
+.pause-secondary {
+  background-color: #efe3c9;
+  color: #6f5a45;
+}
+
+.restart-card {
+  width: 316px;
+  height: 280px;
+  margin-top: 74px;
+  padding: 24px 12px;
+  border-width: 2px;
+  border-color: #e7d8c7;
+  border-radius: 20px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fffdf8;
+}
+
+.title, .hint {
+  width: 290px;
+  text-align: center;
+}
+
+.title { height: 42px; color: #5b4636; font-size: 25px; font-weight: bold; }
+.hint { height: 30px; color: #6b5b4d; font-size: 16px; }
+
+.button {
+  width: 286px;
+  height: 54px;
+  margin-top: 10px;
+  border-radius: 22px;
+  background-color: #ffa94d;
+  color: #ffffff;
+  font-size: 19px;
+}
+
+.customer-card {
+  width: 300px;
+  height: 200px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-width: 2px;
+  border-color: #e7d8c7;
+  border-radius: 18px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fffdf8;
+}
+
+.emergency-card {
+  border-width: 3px;
+  border-color: #f08a57;
+  background-color: #fff0e4;
+}
+
+.emergency-text {
+  width: 286px;
+  height: 20px;
+  color: #c95c32;
+  font-size: 14px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.customer-image {
+  width: 94px;
+  height: 94px;
+}
+
+.customer-name, .order-text, .wait-text {
+  width: 286px;
+  text-align: center;
+}
+
+.customer-name {
+  height: 27px;
+  color: #5b4636;
+  font-size: 19px;
+  font-weight: bold;
+}
+
+.order-text {
+  height: 26px;
+  color: #d97825;
+  font-size: 17px;
+}
+
+.wait-text {
+  height: 22px;
+  color: #6b5b4d;
+  font-size: 14px;
+}
+
+.product-row {
+  width: 304px;
+  height: 52px;
+  margin-top: 4px;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+}
+
+.product-button {
+  width: 148px;
+  height: 52px;
+  margin-left: 2px;
+  margin-right: 2px;
+  border-radius: 16px;
+  background-color: #ffa94d;
+  color: #ffffff;
+  font-size: 16px;
+}
+
+.feedback-text {
+  width: 300px;
+  height: 25px;
+  margin-top: 3px;
+  color: #397d75;
+  font-size: 14px;
+  text-align: center;
+}
+</style>

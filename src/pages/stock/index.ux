@@ -1,0 +1,494 @@
+<template>
+  <div class="page">
+    <div class="top-bar">
+      <text class="title">进货 · 第{{day}}天</text>
+      <text class="sum-row">金币 {{coins}} · 库存 {{weightUsed}}/{{capacity}}格 · 上架 {{shelfCount}}/4</text>
+    </div>
+
+    <div class="list-area">
+      <div class="product-row" if="{{products[0].visible}}">
+        <text class="p-name">{{products[0].name}}</text>
+        <text class="p-stock">库存 {{products[0].stock}}</text>
+        <div class="p-actions">
+          <input class="btn-minus" type="button" value="-" onclick="removeOne(0)" />
+          <text class="p-plan">{{products[0].plan}}</text>
+          <input class="btn-plus" type="button" value="+" onclick="addOne(0)" />
+        </div>
+        <input class="btn-shelf" type="button" value="{{products[0].shelfLabel}}" onclick="toggleShelf(0)" />
+      </div>
+      <div class="product-row" if="{{products[1].visible}}">
+        <text class="p-name">{{products[1].name}}</text>
+        <text class="p-stock">库存 {{products[1].stock}}</text>
+        <div class="p-actions">
+          <input class="btn-minus" type="button" value="-" onclick="removeOne(1)" />
+          <text class="p-plan">{{products[1].plan}}</text>
+          <input class="btn-plus" type="button" value="+" onclick="addOne(1)" />
+        </div>
+        <input class="btn-shelf" type="button" value="{{products[1].shelfLabel}}" onclick="toggleShelf(1)" />
+      </div>
+      <div class="product-row" if="{{products[2].visible}}">
+        <text class="p-name">{{products[2].name}}</text>
+        <text class="p-stock">库存 {{products[2].stock}}</text>
+        <div class="p-actions">
+          <input class="btn-minus" type="button" value="-" onclick="removeOne(2)" />
+          <text class="p-plan">{{products[2].plan}}</text>
+          <input class="btn-plus" type="button" value="+" onclick="addOne(2)" />
+        </div>
+        <input class="btn-shelf" type="button" value="{{products[2].shelfLabel}}" onclick="toggleShelf(2)" />
+      </div>
+      <div class="product-row" if="{{products[3].visible}}">
+        <text class="p-name">{{products[3].name}}</text>
+        <text class="p-stock">库存 {{products[3].stock}}</text>
+        <div class="p-actions">
+          <input class="btn-minus" type="button" value="-" onclick="removeOne(3)" />
+          <text class="p-plan">{{products[3].plan}}</text>
+          <input class="btn-plus" type="button" value="+" onclick="addOne(3)" />
+        </div>
+        <input class="btn-shelf" type="button" value="{{products[3].shelfLabel}}" onclick="toggleShelf(3)" />
+      </div>
+      <div class="product-row" if="{{products[4].visible}}">
+        <text class="p-name">{{products[4].name}}</text>
+        <text class="p-stock">库存 {{products[4].stock}}</text>
+        <div class="p-actions">
+          <input class="btn-minus" type="button" value="-" onclick="removeOne(4)" />
+          <text class="p-plan">{{products[4].plan}}</text>
+          <input class="btn-plus" type="button" value="+" onclick="addOne(4)" />
+        </div>
+        <input class="btn-shelf" type="button" value="{{products[4].shelfLabel}}" onclick="toggleShelf(4)" />
+      </div>
+      <div class="product-row" if="{{products[5].visible}}">
+        <text class="p-name">{{products[5].name}}</text>
+        <text class="p-stock">库存 {{products[5].stock}}</text>
+        <div class="p-actions">
+          <input class="btn-minus" type="button" value="-" onclick="removeOne(5)" />
+          <text class="p-plan">{{products[5].plan}}</text>
+          <input class="btn-plus" type="button" value="+" onclick="addOne(5)" />
+        </div>
+        <input class="btn-shelf" type="button" value="{{products[5].shelfLabel}}" onclick="toggleShelf(5)" />
+      </div>
+      <div class="product-row" if="{{products[6].visible}}">
+        <text class="p-name">{{products[6].name}}</text>
+        <text class="p-stock">库存 {{products[6].stock}}</text>
+        <div class="p-actions">
+          <input class="btn-minus" type="button" value="-" onclick="removeOne(6)" />
+          <text class="p-plan">{{products[6].plan}}</text>
+          <input class="btn-plus" type="button" value="+" onclick="addOne(6)" />
+        </div>
+        <input class="btn-shelf" type="button" value="{{products[6].shelfLabel}}" onclick="toggleShelf(6)" />
+      </div>
+      <div class="product-row" if="{{products[7].visible}}">
+        <text class="p-name">{{products[7].name}}</text>
+        <text class="p-stock">库存 {{products[7].stock}}</text>
+        <div class="p-actions">
+          <input class="btn-minus" type="button" value="-" onclick="removeOne(7)" />
+          <text class="p-plan">{{products[7].plan}}</text>
+          <input class="btn-plus" type="button" value="+" onclick="addOne(7)" />
+        </div>
+        <input class="btn-shelf" type="button" value="{{products[7].shelfLabel}}" onclick="toggleShelf(7)" />
+      </div>
+      <div class="product-row" if="{{products[8].visible}}">
+        <text class="p-name">{{products[8].name}}</text>
+        <text class="p-stock">库存 {{products[8].stock}}</text>
+        <div class="p-actions">
+          <input class="btn-minus" type="button" value="-" onclick="removeOne(8)" />
+          <text class="p-plan">{{products[8].plan}}</text>
+          <input class="btn-plus" type="button" value="+" onclick="addOne(8)" />
+        </div>
+        <input class="btn-shelf" type="button" value="{{products[8].shelfLabel}}" onclick="toggleShelf(8)" />
+      </div>
+      <div class="product-row" if="{{products[9].visible}}">
+        <text class="p-name">{{products[9].name}}</text>
+        <text class="p-stock">库存 {{products[9].stock}}</text>
+        <div class="p-actions">
+          <input class="btn-minus" type="button" value="-" onclick="removeOne(9)" />
+          <text class="p-plan">{{products[9].plan}}</text>
+          <input class="btn-plus" type="button" value="+" onclick="addOne(9)" />
+        </div>
+        <input class="btn-shelf" type="button" value="{{products[9].shelfLabel}}" onclick="toggleShelf(9)" />
+      </div>
+      <div class="product-row" if="{{products[10].visible}}">
+        <text class="p-name">{{products[10].name}}</text>
+        <text class="p-stock">库存 {{products[10].stock}}</text>
+        <div class="p-actions">
+          <input class="btn-minus" type="button" value="-" onclick="removeOne(10)" />
+          <text class="p-plan">{{products[10].plan}}</text>
+          <input class="btn-plus" type="button" value="+" onclick="addOne(10)" />
+        </div>
+        <input class="btn-shelf" type="button" value="{{products[10].shelfLabel}}" onclick="toggleShelf(10)" />
+      </div>
+      <div class="product-row" if="{{products[11].visible}}">
+        <text class="p-name">{{products[11].name}}</text>
+        <text class="p-stock">库存 {{products[11].stock}}</text>
+        <div class="p-actions">
+          <input class="btn-minus" type="button" value="-" onclick="removeOne(11)" />
+          <text class="p-plan">{{products[11].plan}}</text>
+          <input class="btn-plus" type="button" value="+" onclick="addOne(11)" />
+        </div>
+        <input class="btn-shelf" type="button" value="{{products[11].shelfLabel}}" onclick="toggleShelf(11)" />
+      </div>
+      <div class="product-row" if="{{products[12].visible}}">
+        <text class="p-name">{{products[12].name}}</text>
+        <text class="p-stock">库存 {{products[12].stock}}</text>
+        <div class="p-actions">
+          <input class="btn-minus" type="button" value="-" onclick="removeOne(12)" />
+          <text class="p-plan">{{products[12].plan}}</text>
+          <input class="btn-plus" type="button" value="+" onclick="addOne(12)" />
+        </div>
+        <input class="btn-shelf" type="button" value="{{products[12].shelfLabel}}" onclick="toggleShelf(12)" />
+      </div>
+      <div class="product-row" if="{{products[13].visible}}">
+        <text class="p-name">{{products[13].name}}</text>
+        <text class="p-stock">库存 {{products[13].stock}}</text>
+        <div class="p-actions">
+          <input class="btn-minus" type="button" value="-" onclick="removeOne(13)" />
+          <text class="p-plan">{{products[13].plan}}</text>
+          <input class="btn-plus" type="button" value="+" onclick="addOne(13)" />
+        </div>
+        <input class="btn-shelf" type="button" value="{{products[13].shelfLabel}}" onclick="toggleShelf(13)" />
+      </div>
+      <div class="product-row" if="{{products[14].visible}}">
+        <text class="p-name">{{products[14].name}}</text>
+        <text class="p-stock">库存 {{products[14].stock}}</text>
+        <div class="p-actions">
+          <input class="btn-minus" type="button" value="-" onclick="removeOne(14)" />
+          <text class="p-plan">{{products[14].plan}}</text>
+          <input class="btn-plus" type="button" value="+" onclick="addOne(14)" />
+        </div>
+        <input class="btn-shelf" type="button" value="{{products[14].shelfLabel}}" onclick="toggleShelf(14)" />
+      </div>
+      <div class="product-row" if="{{products[15].visible}}">
+        <text class="p-name">{{products[15].name}}</text>
+        <text class="p-stock">库存 {{products[15].stock}}</text>
+        <div class="p-actions">
+          <input class="btn-minus" type="button" value="-" onclick="removeOne(15)" />
+          <text class="p-plan">{{products[15].plan}}</text>
+          <input class="btn-plus" type="button" value="+" onclick="addOne(15)" />
+        </div>
+        <input class="btn-shelf" type="button" value="{{products[15].shelfLabel}}" onclick="toggleShelf(15)" />
+      </div>
+    </div>
+
+    <div class="bottom-bar">
+      <text class="cost-line">进货 {{planCost}} 金币 · 剩余 {{remainingCoins}}</text>
+      <text class="feedback-error" if="{{errorMessage}}">{{errorMessage}}</text>
+      <input class="start-btn" type="button" value="开始营业" onclick="beginBusiness" />
+    </div>
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+import { ROUTES } from '../../constants/routes.js'
+import { products } from '../../common/config/products.js'
+import { isProductUnlocked } from '../../common/core/editionEngine.js'
+import { calcInventoryWeight } from '../../common/core/economy.js'
+import { balanceConfig } from '../../common/config/balance.js'
+
+const DISPLAY_ORDER = ['candy','water','spicyStrip','biscuit','soda','cola','bread','milk','sportsDrink','juice','noodles','chocolate','energyDrink','stationery','smallToy','limitedSnack']
+
+export default {
+  private: {
+    day: 1,
+    coins: 0,
+    capacity: 12,
+    weightUsed: 0,
+    shelfCount: 0,
+    planCost: 0,
+    remainingCoins: 0,
+    errorMessage: '',
+    products: []
+  },
+
+  onShow() {
+    this.loadStock()
+  },
+
+  loadStock() {
+    const game = this.$app.$def.game
+    const state = game.getState()
+    const edition = game.getEditionConfig()
+    this.day = state.day
+    this.coins = state.coins
+    this.capacity = state.upgrades.extendedShelf
+      ? (balanceConfig.initialShelfWeight + balanceConfig.extendedShelfWeightBonus)
+      : balanceConfig.initialShelfWeight
+
+    const currentWeight = calcInventoryWeight(state.inventory)
+    const rawShelf = state.currentDay ? state.currentDay.shelfProductIds : []
+    const shelfSet = new Set(Array.isArray(rawShelf) ? rawShelf : [])
+
+    const list = []
+    for (const pid of DISPLAY_ORDER) {
+      const product = products[pid]
+      if (!product) continue
+      const unlocked = isProductUnlocked(pid, edition, state.upgrades, state.shopLevel)
+      const onShelf = shelfSet.has(pid)
+      const plan = (this.purchasePlan && this.purchasePlan[pid]) || 0
+      list.push({
+        id: pid,
+        name: product.name,
+        stock: state.inventory[pid] || 0,
+        plan: plan,
+        price: product.buyPrice,
+        capacityCost: product.capacityCost || 1,
+        visible: unlocked,
+        unlocked: unlocked,
+        onShelf: onShelf,
+        shelfLabel: onShelf ? '✓ 已上架' : '上架',
+        lockText: !unlocked
+          ? (product.requiredUpgrade ? '需冰柜' : 'Lv' + (product.unlockLevel || '?') + '解锁')
+          : ''
+      })
+    }
+    this.products = list
+    this.shelfCount = shelfSet.size
+    this.purchasePlan = this.purchasePlan || {}
+    for (const pid of DISPLAY_ORDER) {
+      if (this.purchasePlan[pid] === undefined) this.purchasePlan[pid] = 0
+    }
+    this.recalc()
+  },
+
+  recalc() {
+    let planWeight = 0
+    let cost = 0
+    for (const p of this.products) {
+      const qty = this.purchasePlan[p.id] || 0
+      planWeight += qty * (p.capacityCost || 1)
+      cost += qty * (p.price || 0)
+    }
+    this.weightUsed = calcInventoryWeight(this.$app.$def.game.getState().inventory) + planWeight
+    this.planCost = cost
+    this.remainingCoins = this.coins - cost
+    if (this.remainingCoins < 0) this.errorMessage = '金币不足'
+    else if (this.weightUsed > this.capacity) this.errorMessage = '库存已满'
+    else this.errorMessage = ''
+  },
+
+  addOne(index) {
+    const p = this.products[index]
+    if (!p || !p.visible) return
+    const newQty = (this.purchasePlan[p.id] || 0) + 1
+    const planWeight = this.purchasePlanWeight(p.id, newQty)
+    const totalWeight = calcInventoryWeight(this.$app.$def.game.getState().inventory) + planWeight
+    const remainingCap = this.capacity - calcInventoryWeight(this.$app.$def.game.getState().inventory)
+    if (totalWeight > this.capacity) { this.errorMessage = '库存不足：需' + (p.capacityCost || 1) + '格空间，剩' + remainingCap + '格'; return }
+    if ((this.purchasePlan[p.id] || 0) * (p.price || 0) + (p.price || 0) + this.planCost > this.coins) {
+      this.errorMessage = '金币不足'; return
+    }
+    this.purchasePlan[p.id] = newQty
+    this.products[index].plan = newQty
+    const game = this.$app.$def.game
+    const inv = game.getState().inventory
+    this.products[index].stock = inv[p.id] || 0
+    this.recalc()
+  },
+
+  removeOne(index) {
+    const p = this.products[index]
+    if (!p) return
+    const cur = this.purchasePlan[p.id] || 0
+    if (cur <= 0) return
+    this.purchasePlan[p.id] = cur - 1
+    this.products[index].plan = cur - 1
+    const game = this.$app.$def.game
+    const inv = game.getState().inventory
+    this.products[index].stock = inv[p.id] || 0
+    this.recalc()
+  },
+
+  purchasePlanWeight(pid, qty) {
+    let w = 0
+    for (const key of Object.keys(this.purchasePlan || {})) {
+      const v = key === pid ? qty : (this.purchasePlan[key] || 0)
+      const p = products[key]
+      if (p) w += v * (p.capacityCost || 1)
+    }
+    return w
+  },
+
+  toggleShelf(index) {
+    const p = this.products[index]
+    if (!p || !p.unlocked) return
+    const game = this.$app.$def.game
+    const state = game.getState()
+    const cur = state.currentDay ? (state.currentDay.shelfProductIds || []) : []
+    const s = new Set(Array.isArray(cur) ? cur : [])
+    if (s.has(p.id)) {
+      s.delete(p.id)
+      p.onShelf = false
+      p.shelfLabel = '上架'
+    } else {
+      if (s.size >= 4) { this.errorMessage = '今日最多上架4种商品'; return }
+      s.add(p.id)
+      p.onShelf = true
+      p.shelfLabel = '✓ 已上架'
+    }
+    this.shelfCount = s.size
+    game.setShelfProductIds(Array.from(s))
+    this.errorMessage = ''
+  },
+
+  beginBusiness() {
+    const game = this.$app.$def.game
+    const state = game.getState()
+    const shelf = state.currentDay ? (state.currentDay.shelfProductIds || []) : []
+    if (shelf.length === 0) { this.errorMessage = '请至少选择1种商品上架'; return }
+
+    const plan = {}
+    for (const key of Object.keys(this.purchasePlan || {})) {
+      if (this.purchasePlan[key] > 0) plan[key] = this.purchasePlan[key]
+    }
+    game.beginBusiness(plan).then((r) => {
+      if (!r.ok) { this.errorMessage = r.message; return }
+      router.push({ uri: ROUTES.BUSINESS })
+    })
+  }
+}
+</script>
+
+<style>
+.page {
+  width: 336px;
+  height: 480px;
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fff7ec;
+}
+
+.top-bar {
+  width: 336px;
+  height: 56px;
+  padding: 4px 12px 0 12px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #ffa94d;
+}
+
+.title {
+  width: 312px;
+  height: 28px;
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.sum-row {
+  width: 312px;
+  height: 24px;
+  color: #ffe8cc;
+  font-size: 14px;
+  text-align: center;
+}
+
+.list-area {
+  width: 336px;
+  height: 340px;
+  flex-direction: column;
+  overflow: scroll;
+}
+
+.product-row {
+  width: 316px;
+  height: 62px;
+  margin: 3px 8px;
+  padding: 4px 6px;
+  border-width: 1px;
+  border-color: #e7d8c7;
+  border-radius: 12px;
+  flex-direction: row;
+  align-items: center;
+  background-color: #fffdf8;
+}
+
+.p-name {
+  width: 82px;
+  height: 54px;
+  color: #5b4636;
+  font-size: 15px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.p-stock {
+  width: 48px;
+  height: 54px;
+  color: #6b5b4d;
+  font-size: 13px;
+  text-align: center;
+}
+
+.p-actions {
+  width: 82px;
+  height: 54px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-minus, .btn-plus {
+  width: 28px;
+  height: 36px;
+  border-radius: 10px;
+  background-color: #67c7c0;
+  color: #ffffff;
+  font-size: 18px;
+}
+
+.p-plan {
+  width: 26px;
+  height: 54px;
+  color: #d97825;
+  font-size: 16px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.btn-shelf {
+  width: 64px;
+  height: 42px;
+  margin-left: 2px;
+  border-radius: 12px;
+  background-color: #ffd696;
+  color: #493a2d;
+  font-size: 13px;
+}
+
+.bottom-bar {
+  width: 336px;
+  height: 84px;
+  padding: 4px 12px;
+  flex-direction: column;
+  align-items: center;
+}
+
+.cost-line {
+  width: 312px;
+  height: 24px;
+  color: #5b4636;
+  font-size: 15px;
+  text-align: center;
+}
+
+.feedback-error {
+  width: 312px;
+  height: 22px;
+  color: #b34c3d;
+  font-size: 14px;
+  text-align: center;
+}
+
+.start-btn {
+  width: 300px;
+  height: 48px;
+  margin-top: 2px;
+  border-radius: 20px;
+  background-color: #ffa94d;
+  color: #ffffff;
+  font-size: 19px;
+}
+</style>

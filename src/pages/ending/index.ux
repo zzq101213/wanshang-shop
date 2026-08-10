@@ -1,0 +1,144 @@
+<template>
+  <div class="page">
+    <text class="title">{{endingTitle}}</text>
+    <div class="card">
+      <text class="subtitle">{{ratingText}}</text>
+      <text class="status" if="{{isTrial}}">试营业总价值 {{totalValue}}</text>
+      <text class="hint" if="{{isTrial}}">库存回收 {{inventoryRefund}} · 升级折算 {{upgradeRefund}}</text>
+      <text class="status">金币 {{coins}} · 人气 {{popularity}}</text>
+      <text class="status">接待 {{served}} · 流失 {{lost}}</text>
+      <text class="status">最高连击 {{highestCombo}}</text>
+      <text class="status">挑战 {{completedChallenges}} · 升级 {{upgradeCount}}</text>
+    </div>
+    <input class="button" type="button" value="{{restartLabel}}" onclick="restart" />
+    <input class="button-secondary" if="{{isTrial}}" type="button" value="正式版说明" onclick="openFullInfo" />
+    <input class="button-secondary" type="button" value="返回主页" onclick="goHome" />
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+import { ROUTES } from '../../constants/routes.js'
+
+export default {
+  private: {
+    coins: 0,
+    popularity: 0,
+    served: 0,
+    lost: 0,
+    highestCombo: 0,
+    totalValue: 0,
+    inventoryRefund: 0,
+    upgradeRefund: 0,
+    ratingText: '',
+    completedChallenges: 0,
+    upgradeCount: 0,
+    isTrial: true,
+    endingTitle: '三天试营业完成',
+    restartLabel: '重新体验'
+  },
+
+  onShow() {
+    const state = this.$app.$def.game.getState()
+    const summary = this.$app.$def.game.getEndingSummary()
+    this.isTrial = summary.isTrial
+    this.endingTitle = summary.isTrial ? '三天试营业完成' : `${summary.maxDay}天经营完成`
+    this.restartLabel = summary.isTrial ? '重新体验' : '重新开店'
+    this.coins = state.coins
+    this.popularity = state.popularity
+    this.served = state.statistics.servedCustomers
+    this.lost = state.statistics.lostCustomers
+    this.highestCombo = state.statistics.highestCombo
+    this.totalValue = summary.totalValue
+    this.inventoryRefund = summary.inventoryRefund
+    this.upgradeRefund = summary.upgradeRefund
+    this.ratingText = summary.rating.text || `${summary.maxDay}天校园经营完成！`
+    this.completedChallenges = summary.statistics.completedChallenges
+    this.upgradeCount = summary.upgradeCount
+  },
+
+  async restart() {
+    await this.$app.$def.game.startNewGame()
+    router.push({ uri: ROUTES.BRIEFING })
+  },
+
+  openFullInfo() {
+    router.push({ uri: ROUTES.FULL_VERSION_INFO })
+  },
+
+  goHome() {
+    router.push({ uri: ROUTES.HOME })
+  }
+}
+</script>
+
+<style>
+.page {
+  width: 336px;
+  height: 480px;
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  padding-top: 12px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fff7ec;
+}
+
+.title {
+  width: 312px;
+  height: 40px;
+  color: #5b4636;
+  font-size: 25px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.card {
+  width: 312px;
+  margin-top: 7px;
+  padding: 9px 7px;
+  border-width: 2px;
+  border-color: #e7d8c7;
+  border-radius: 18px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fffdf8;
+}
+
+.subtitle, .status, .hint {
+  width: 294px;
+  text-align: center;
+}
+
+.subtitle {
+  height: 31px;
+  color: #d97825;
+  font-size: 19px;
+  font-weight: bold;
+}
+
+.status {
+  height: 24px;
+  color: #6b5b4d;
+  font-size: 15px;
+}
+
+.hint {
+  height: 24px;
+  color: #8a7462;
+  font-size: 14px;
+}
+
+.button, .button-secondary {
+  width: 300px;
+  height: 48px;
+  margin-top: 8px;
+  border-radius: 20px;
+  color: #ffffff;
+  font-size: 18px;
+}
+
+.button { background-color: #ffa94d; }
+.button-secondary { background-color: #67c7c0; }
+</style>

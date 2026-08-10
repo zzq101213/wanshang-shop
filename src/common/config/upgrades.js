@@ -1,0 +1,40 @@
+export const upgrades = Object.freeze({
+  extendedShelf: Object.freeze({
+    id: 'extendedShelf',
+    name: '加长货架',
+    price: 40,
+    trialRefund: 20,
+    fullRefund: 20,
+    description: '库存容量+6',
+    minShopLevel: 1
+  }),
+  newSign: Object.freeze({
+    id: 'newSign',
+    name: '新招牌',
+    price: 60,
+    trialRefund: 30,
+    fullRefund: 30,
+    description: '顾客间隔×0.85',
+    minShopLevel: 1
+  }),
+  refrigerator: Object.freeze({
+    id: 'refrigerator',
+    name: '小冰柜',
+    price: 80,
+    fullRefund: 40,
+    description: '解锁冷藏商品',
+    unlocksProductId: 'soda',
+    minShopLevel: 2,
+    fullOnly: true
+  }),
+  fastCheckout: Object.freeze({
+    id: 'fastCheckout',
+    name: '快速收银台',
+    price: 100,
+    fullRefund: 50,
+    description: '顾客等待+1秒',
+    waitSecondsBonus: 1,
+    minShopLevel: 3,
+    fullOnly: true
+  })
+})

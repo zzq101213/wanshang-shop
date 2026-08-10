@@ -1,0 +1,204 @@
+<template>
+  <div class="page">
+    <text class="title">第{{day}}天简报</text>
+    <div class="card">
+      <text class="subtitle">今日：{{eventName}}</text>
+      <text class="hint">{{eventHint}}</text>
+      <text class="status" if="{{showStrategy}}">热销 {{hotProductName}}</text>
+      <text class="status" if="{{showStrategy}}">冷门 {{coldProductName}}</text>
+      <text class="status" if="{{showStrategy}}">挑战 {{challengeName}}</text>
+      <text class="hint" if="{{showStrategy}}">{{challengeHint}}</text>
+      <text class="focus-label" if="{{focusHint}}">市场风向</text>
+      <text class="focus-hint" if="{{focusHint}}">{{focusHint}}</text>
+      <text class="hint" if="{{!showStrategy}}">教学日：前两位顾客会耐心等候</text>
+      <div class="steps-card">
+        <text class="step-line">先完成进货</text>
+        <text class="step-line">再开始营业</text>
+        <text class="step-line">接待顾客并完成订单</text>
+      </div>
+    </div>
+    <input class="button" type="button" value="去进货" onclick="goStock" />
+    <text class="error" if="{{errorMessage}}">{{errorMessage}}</text>
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+import { ROUTES } from '../../constants/routes.js'
+import { events } from '../../common/config/events.js'
+import { products } from '../../common/config/products.js'
+import { challenges } from '../../common/config/challenges.js'
+
+export default {
+      private: {
+    day: 1,
+    showStrategy: false,
+    eventName: '',
+    eventHint: '',
+    hotProductName: '无',
+    coldProductName: '无',
+    challengeName: '无',
+    challengeHint: '',
+    focusHint: '',
+    errorMessage: ''
+  },
+
+  onShow() {
+    const state = this.$app.$def.game.getState()
+    const day = state.currentDay
+    const hints = {
+      sportsDay: '运动学生和矿泉水需求增加',
+      hotWeather: '矿泉水售价+2，糖果需求减少',
+      rainyDay: '顾客来得更慢，也会多等1秒',
+      supplierSale: '所有进货价-1，最低1金币',
+      campusInspection: '校园检查来访，稳妥经营',
+      influencerRecommendation: '达人到店，留意今日热度',
+      powerOutage: '停电可能影响今日经营',
+      luckyDay: '今天也许会有好运'
+    }
+    this.day = state.day
+    this.showStrategy = state.day >= 2
+    this.eventName = events[day.eventId].name
+    this.eventHint = hints[day.eventId] || '留意今日经营变化'
+    this.hotProductName = day.hotProductId ? products[day.hotProductId].name : '无'
+    this.coldProductName = day.coldProductId ? products[day.coldProductId].name : '无'
+    const challengeHints = {
+      goldService: '达到5连击，奖励15金币',
+      stockMaster: '不能让需求商品缺货，奖励15金币',
+      friendlyBoss: '不能流失顾客，奖励3人气'
+    }
+    this.challengeName = day.challengeId ? challenges[day.challengeId].name : '无'
+    this.challengeHint = day.challengeId
+      ? challengeHints[day.challengeId] || '完成今日目标可获得奖励'
+      : ''
+    this.focusHint = (day.dailyFocusHint || '').replace(/\n/g, '；')
+  },
+
+  async goStock() {
+    const result = await this.$app.$def.game.goToStock()
+    if (!result.ok) {
+      this.errorMessage = result.message
+      return
+    }
+    router.push({ uri: ROUTES.STOCK })
+  }
+}
+</script>
+
+<style>
+.page {
+  width: 336px;
+  height: 480px;
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  padding-top: 12px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fff7ec;
+}
+
+.title {
+  width: 312px;
+  height: 38px;
+  color: #5b4636;
+  font-size: 26px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.card {
+  width: 312px;
+  margin-top: 8px;
+  padding: 10px 8px;
+  border-width: 2px;
+  border-color: #e7d8c7;
+  border-radius: 18px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fffdf8;
+}
+
+.subtitle, .status, .hint, .step-line, .error {
+  width: 292px;
+  text-align: center;
+}
+
+.subtitle {
+  height: 28px;
+  color: #5b4636;
+  font-size: 19px;
+  font-weight: bold;
+}
+
+.status {
+  height: 23px;
+  margin-top: 3px;
+  color: #6b5b4d;
+  font-size: 15px;
+}
+
+.hint {
+  min-height: 22px;
+  margin-top: 3px;
+  color: #806b58;
+  font-size: 14px;
+}
+
+.focus-label {
+  width: 292px;
+  height: 18px;
+  margin-top: 5px;
+  color: #b0652c;
+  font-size: 12px;
+  text-align: center;
+}
+
+.focus-hint {
+  min-height: 22px;
+  margin-top: 1px;
+  padding-left: 8px;
+  padding-right: 8px;
+  border-width: 1px;
+  border-color: #e7a878;
+  border-radius: 10px;
+  background-color: #fff3e5;
+  color: #b0652c;
+  font-size: 14px;
+  text-align: center;
+}
+
+.steps-card {
+  width: 292px;
+  height: 76px;
+  margin-top: 7px;
+  padding-top: 4px;
+  border-radius: 14px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #e8f7f4;
+}
+
+.step-line {
+  height: 22px;
+  color: #397d75;
+  font-size: 15px;
+}
+
+.button {
+  width: 300px;
+  height: 52px;
+  margin-top: 10px;
+  border-radius: 22px;
+  background-color: #ffa94d;
+  color: #ffffff;
+  font-size: 20px;
+}
+
+.error {
+  height: 26px;
+  margin-top: 5px;
+  color: #b34c3d;
+  font-size: 14px;
+}
+</style>

@@ -1,0 +1,371 @@
+<template>
+  <div class="page">
+    <image class="home-background" src="/common/assets/ui/home_background_v3.png"></image>
+
+    <div class="home-overlay">
+      <div class="status-bar">
+        <text class="status-item">Lv.{{shopLevel}}</text>
+        <text class="status-item">金币 {{coins}}</text>
+        <text class="status-item">{{dayStatus}}</text>
+      </div>
+
+      <text class="feedback error" if="{{errorMessage}}">{{errorMessage}}</text>
+      <text class="feedback welcome" if="{{!errorMessage}}">{{welcomeText}}</text>
+
+      <div class="menu-panel">
+        <div class="primary-button" onclick="handlePrimary">
+          <text class="primary-title">{{primaryLabel}}</text>
+          <text class="primary-hint">{{primaryHint}}</text>
+        </div>
+
+        <div class="secondary-row">
+          <div class="secondary-button" onclick="openRules">
+            <text class="secondary-label">说明</text>
+          </div>
+          <div class="secondary-button" if="{{showFullInfo}}" onclick="openFullInfo">
+            <text class="secondary-label">版本</text>
+          </div>
+          <div class="secondary-button" onclick="openSettings">
+            <text class="secondary-label">设置</text>
+          </div>
+        </div>
+
+        <div class="footer-row">
+          <text class="exit-hint">退出请用系统返回手势</text>
+          <text class="version-text" if="{{versionDisplay}}">{{versionDisplay}}</text>
+          <div class="footer-button restart-button" if="{{hasSave}}" onclick="restartGame">
+            <text class="footer-label">{{restartLabel}}</text>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+import { getRouteForPhase, ROUTES } from '../../constants/routes.js'
+import { versionConfig } from '../../common/config/version.js'
+
+export default {
+  private: {
+    hasSave: false,
+    primaryLabel: '开始游戏',
+    restartLabel: '重新开店',
+    restartArmed: false,
+    errorMessage: '',
+    showFullInfo: true,
+    shopLevel: 1,
+    coins: 0,
+    dayStatus: '未开始',
+    welcomeText: '准备营业啦！',
+    primaryHint: '开启今天的小卖部',
+    versionDisplay: ''
+  },
+
+  onInit() {
+    console.info('[wrist-shop:start] home onInit')
+  },
+
+  onReady() {
+    console.info('[wrist-shop:start] home onReady')
+  },
+
+  onShow() {
+    console.info('[wrist-shop:start] home onShow')
+    this.$app.$def.whenReady().then(() => {
+      console.info('[wrist-shop:start] home boot resolved')
+      this.refresh()
+    })
+  },
+
+  refresh() {
+    const game = this.$app.$def.game
+    const state = game.getState()
+    const edition = game.getEditionConfig()
+    const error = game.getLastError()
+    console.info('[wrist-shop:start] home refresh')
+    this.hasSave = game.hasSavedGame()
+    this.errorMessage = error ? error.message : ''
+    this.restartArmed = false
+    this.restartLabel = '重新开店'
+    this.showFullInfo = edition.isTrial
+    this.shopLevel = state.shopLevel || 1
+    this.coins = state.coins || 0
+    this.dayStatus = this.getDayStatus(state.phase)
+    this.versionDisplay = 'v' + versionConfig.versionName
+    if (!this.hasSave) {
+      this.primaryLabel = '开始营业'
+      this.primaryHint = '开启今天的小卖部'
+      this.welcomeText = '准备营业啦！'
+    } else if (state.phase === 'SETTLEMENT') {
+      this.primaryLabel = `查看第${state.day}天结算`
+      this.primaryHint = '看看今天赚了多少'
+      this.welcomeText = '今天辛苦啦！'
+    } else if (state.phase === 'ENDING') {
+      this.primaryLabel = edition.isTrial ? '查看试营业结果' : '查看经营结果'
+      this.primaryHint = '查看小卖部经营成绩'
+      this.welcomeText = '来看看经营成果吧！'
+    } else if (state.phase === 'BUSINESS_RESTART' || state.phase === 'BUSINESS') {
+      this.primaryLabel = `继续第${state.day}天营业`
+      this.primaryHint = '从当天开始重新营业'
+      this.welcomeText = '老板，继续营业吧！'
+    } else if (state.phase === 'HOME' && !state.currentDay) {
+      this.primaryLabel = `重新准备第${state.day}天`
+      this.primaryHint = '恢复当天的安全起点'
+      this.welcomeText = '老板，今天重新准备吧！'
+    } else {
+      this.primaryLabel = `继续经营第${state.day}天`
+      this.primaryHint = '准备今天的商品'
+      this.welcomeText = '今天卖什么？'
+    }
+  },
+
+  getDayStatus(phase) {
+    if (!this.hasSave) return '未开始'
+    if (phase === 'BUSINESS' || phase === 'BUSINESS_RESTART') return '营业中'
+    if (phase === 'SETTLEMENT') return '待结算'
+    if (phase === 'ENDING') return '已完成'
+    return '准备中'
+  },
+
+  async handlePrimary() {
+    const game = this.$app.$def.game
+    if (!this.hasSave) {
+      const result = await game.startNewGame()
+      if (!result.ok) {
+        this.errorMessage = result.message
+        return
+      }
+      router.push({ uri: ROUTES.BRIEFING })
+      return
+    }
+    const state = game.getState()
+    if (state.phase === 'HOME' && !state.currentDay) {
+      const result = await game.startNewGame()
+      if (!result.ok) {
+        this.errorMessage = result.message
+        return
+      }
+      router.push({ uri: ROUTES.BRIEFING })
+      return
+    }
+    router.push({ uri: getRouteForPhase(state.phase) })
+  },
+
+  async restartGame() {
+    if (!this.restartArmed) {
+      this.restartArmed = true
+      this.restartLabel = '再次点击确认'
+      return
+    }
+    const result = await this.$app.$def.game.startNewGame()
+    if (!result.ok) {
+      this.errorMessage = result.message
+      return
+    }
+    router.push({ uri: ROUTES.BRIEFING })
+  },
+
+  openRules() {
+    router.push({ uri: ROUTES.RULES })
+  },
+
+  openSettings() {
+    router.push({ uri: ROUTES.SETTINGS })
+  },
+
+  openFullInfo() {
+    router.push({ uri: ROUTES.FULL_VERSION_INFO })
+  }
+}
+</script>
+
+<style>
+.page {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  background-color: #fff4d6;
+}
+
+.home-background {
+  position: absolute;
+  left: -23px;
+  top: 0px;
+  width: 100%;
+  height: 480px;
+  object-fit: contain;
+  transform: scaleX(1.102);
+  transform-origin: 100% 50%;
+}
+
+.home-overlay {
+  position: absolute;
+  left: 0px;
+  top: 304px;
+  width: 100%;
+  height: 170px;
+  flex-direction: column;
+  align-items: center;
+}
+
+.status-bar {
+  width: 294px;
+  height: 26px;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  border-width: 1px;
+  border-color: #f1d39f;
+  border-radius: 13px;
+  background-color: #fffbe9;
+}
+
+.status-item {
+  width: 94px;
+  color: #6f4727;
+  font-size: 12px;
+  text-align: center;
+}
+
+.feedback {
+  width: 190px;
+  height: 20px;
+  margin-top: 2px;
+  border-radius: 10px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.welcome {
+  color: #477f75;
+  background-color: #eaf8ef;
+}
+
+.error {
+  color: #9a3d2b;
+  background-color: #ffe5cf;
+}
+
+.menu-panel {
+  width: 296px;
+  height: 112px;
+  margin-top: 2px;
+  flex-direction: column;
+  align-items: center;
+  animation: menu-in 260ms ease-out;
+}
+
+.primary-button {
+  width: 280px;
+  height: 44px;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  border-width: 2px;
+  border-color: #e78b31;
+  border-radius: 22px;
+  background-color: #ffa94d;
+}
+
+.primary-title {
+  width: 100%;
+  height: 24px;
+  color: #fffdf5;
+  font-size: 19px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.primary-hint {
+  width: 100%;
+  height: 16px;
+  color: #fff8e8;
+  font-size: 12px;
+  text-align: center;
+}
+
+.secondary-row {
+  width: 296px;
+  height: 36px;
+  margin-top: 3px;
+  flex-direction: row;
+  justify-content: center;
+}
+
+.secondary-button {
+  width: 88px;
+  height: 36px;
+  margin-left: 4px;
+  margin-right: 4px;
+  border-radius: 18px;
+  background-color: #4faf9f;
+}
+
+.secondary-label {
+  width: 100%;
+  height: 36px;
+  color: #fffdf5;
+  font-size: 15px;
+  text-align: center;
+}
+
+.footer-row {
+  width: 296px;
+  height: 27px;
+  margin-top: 2px;
+  flex-direction: row;
+  justify-content: center;
+}
+
+.footer-button {
+  width: 108px;
+  height: 25px;
+  margin-left: 3px;
+  margin-right: 3px;
+  border-width: 1px;
+  border-color: #d6ba8a;
+  border-radius: 13px;
+  background-color: #fffbe9;
+}
+
+.restart-button {
+  width: 134px;
+}
+
+.exit-hint {
+  width: 145px;
+  height: 25px;
+  color: #8b5a2b;
+  font-size: 11px;
+  text-align: center;
+}
+
+.footer-label {
+  width: 100%;
+  height: 25px;
+  color: #8b5a2b;
+  font-size: 13px;
+  text-align: center;
+}
+
+.version-text {
+  width: 296px;
+  height: 16px;
+  color: #baa89a;
+  font-size: 10px;
+  text-align: center;
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0px);
+  }
+}
+</style>

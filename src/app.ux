@@ -1,0 +1,67 @@
+<script>
+import { createGameController } from './common/core/gameController.js'
+import { createSaveService } from './common/services/saveService.js'
+import { createVelaStorageAdapter } from './common/services/velaStorageAdapter.js'
+import { createVibrationService } from './common/services/vibrationService.js'
+import { createVelaVibrationAdapter } from './common/services/velaVibrationAdapter.js'
+import { createLifecycleService } from './common/services/lifecycleService.js'
+import { activeEditionConfig } from './common/config/activeEdition.js'
+
+console.info('[wrist-shop:start] app module loaded')
+
+const game = createGameController({
+  saveService: createSaveService(createVelaStorageAdapter()),
+  vibrationService: createVibrationService(createVelaVibrationAdapter()),
+  editionConfig: activeEditionConfig
+})
+const lifecycle = createLifecycleService()
+
+console.info('[wrist-shop:start] app services ready')
+
+export default {
+  game,
+  lifecycle,
+  bootPromise: null,
+
+  onCreate() {
+    console.info('[wrist-shop:start] app onCreate')
+    this.bootPromise = game.boot().catch((error) => {
+      return {
+        ok: false,
+        code: 'UNEXPECTED_BOOT_FAILURE',
+        message: '启动初始化失败',
+        cause: String(error && error.message ? error.message : error)
+      }
+    })
+    this.bootPromise.then((result) => {
+      if (result.ok) {
+        console.info('[wrist-shop:start] app boot ready')
+      } else {
+        console.error('[wrist-shop:start] app boot failed', JSON.stringify(result))
+      }
+    })
+  },
+
+  onShow() {
+    lifecycle.resume()
+    console.info('[wrist-shop:start] app onShow')
+  },
+
+  onHide() {
+    lifecycle.pause()
+    console.info('wrist-shop background')
+  },
+
+  onDestroy() {
+    console.info('wrist-shop destroyed')
+  },
+
+  onError(error) {
+    console.error('wrist-shop error', error)
+  },
+
+  whenReady() {
+    return this.bootPromise || Promise.resolve({ ok: true })
+  }
+}
+</script>

@@ -1,0 +1,81 @@
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const projectRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
+const editionConfigPath = join(projectRoot, 'src', 'common', 'config', 'edition.js')
+const editionConfigSource = readFileSync(editionConfigPath, 'utf8')
+const editionModuleUrl = `data:text/javascript;base64,${Buffer.from(editionConfigSource).toString('base64')}`
+const { editionConfig, fullEditionConfig } = await import(editionModuleUrl)
+const selectedId = process.argv[2]
+const command = process.argv[3]
+const editions = { trial: editionConfig, full: fullEditionConfig }
+const selected = editions[selectedId]
+
+if (!selected || !['build', 'release'].includes(command)) {
+  console.error('用法: node scripts/build-edition.js <trial|full> <build|release>')
+  process.exit(2)
+}
+
+const manifestPath = join(projectRoot, 'src', 'manifest.json')
+const activeEditionPath = join(projectRoot, 'src', 'common', 'config', 'activeEdition.js')
+const sourceModuleTypePath = join(projectRoot, 'src', 'package.json')
+const originalManifest = readFileSync(manifestPath, 'utf8')
+const originalActiveEdition = readFileSync(activeEditionPath, 'utf8')
+const hadSourceModuleType = existsSync(sourceModuleTypePath)
+const originalSourceModuleType = hadSourceModuleType
+  ? readFileSync(sourceModuleTypePath, 'utf8')
+  : null
+const manifest = JSON.parse(originalManifest)
+manifest.package = selected.packageName
+manifest.name = selected.displayName
+
+const exportName = selectedId === 'trial' ? 'editionConfig' : 'fullEditionConfig'
+const activeEditionSource = [
+  `import { ${exportName} } from './edition.js'`,
+  '',
+  `export const activeEditionConfig = ${exportName}`,
+  ''
+].join('\n')
+
+try {
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
+  writeFileSync(activeEditionPath, activeEditionSource, 'utf8')
+  // AIoT toolkit 2.0.5 transpiles source modules to CommonJS before Rspack parses
+  // them. The project root is ESM for Node tests, so mark only the temporary
+  // SDK source tree as CommonJS to ensure recursive imports are bundled.
+  writeFileSync(sourceModuleTypePath, '{\n  "type": "commonjs"\n}\n', 'utf8')
+
+  const executable = join(
+    projectRoot,
+    'node_modules',
+    'aiot-toolkit',
+    'lib',
+    'bin.js'
+  )
+  const commandArgs = process.versions.electron
+    ? [
+        '-e',
+        `process.defaultApp=true;process.argv.splice(1,0,${JSON.stringify(executable)});require(${JSON.stringify(executable)})`,
+        command
+      ]
+    : [executable, command]
+  const result = spawnSync(process.execPath, commandArgs, {
+    cwd: projectRoot,
+    env: process.versions.electron
+      ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+      : process.env,
+    stdio: 'inherit'
+  })
+  if (result.error) throw result.error
+  process.exitCode = result.status === null ? 1 : result.status
+} finally {
+  writeFileSync(manifestPath, originalManifest, 'utf8')
+  writeFileSync(activeEditionPath, originalActiveEdition, 'utf8')
+  if (hadSourceModuleType) {
+    writeFileSync(sourceModuleTypePath, originalSourceModuleType, 'utf8')
+  } else if (existsSync(sourceModuleTypePath)) {
+    unlinkSync(sourceModuleTypePath)
+  }
+}

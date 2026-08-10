@@ -1,0 +1,246 @@
+<template>
+  <div class="page">
+    <text class="title">第{{day}}天结算</text>
+    <div class="card">
+      <text class="status">营业额 +{{revenue}}</text>
+      <text class="status">进货成本 -{{purchaseCost}}</text>
+      <text class="status">净收入 {{netIncome}}</text>
+      <text class="status">成交 {{served}} · 流失 {{lost}}</text>
+      <text class="status" if="{{missedDemand}}">未上架流失 {{missedDemand}} 单</text>
+      <text class="status">最高连击 {{highestCombo}}</text>
+      <text class="status" if="{{expGained}}">经验 +{{expGained}} · 总经验 {{totalExp}}</text>
+      <text class="status" if="{{challengeText}}">{{challengeText}}</text>
+      <text class="status">金币 {{coins}} · 人气 {{popularity}}</text>
+    </div>
+    <div class="card" if="{{showUpgrades}}">
+      <text class="subtitle">店铺升级 · Lv.{{shopLevel}}</text>
+      <div class="row">
+        <input class="product-button" type="button" value="{{shelfLabel}}" onclick="buyShelf" />
+        <input class="product-button" type="button" value="{{signLabel}}" onclick="buySign" />
+      </div>
+      <div class="row">
+        <input class="product-button" type="button" value="{{refrigeratorLabel}}" onclick="buyRefrigerator" />
+        <input class="product-button" type="button" value="{{checkoutLabel}}" onclick="buyFastCheckout" />
+      </div>
+    </div>
+    <input class="button" type="button" value="{{nextLabel}}" onclick="continueGame" />
+    <text class="error" if="{{errorMessage}}">{{errorMessage}}</text>
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+import { ROUTES } from '../../constants/routes.js'
+import { challenges } from '../../common/config/challenges.js'
+import { balanceConfig } from '../../common/config/balance.js'
+
+export default {
+  private: {
+    day: 1,
+    revenue: 0,
+    purchaseCost: 0,
+    netIncome: 0,
+    served: 0,
+    lost: 0,
+    highestCombo: 0,
+    challengeText: '',
+    coins: 0,
+    popularity: 0,
+    nextLabel: '进入下一天',
+    showUpgrades: false,
+    shopLevel: 1,
+    shelfLabel: '加长货架 40',
+    signLabel: '新招牌 60',
+    refrigeratorLabel: '小冰柜 🔒',
+    checkoutLabel: '快速收银 🔒',
+    isTrial: true,
+    expGained: 0,
+    totalExp: 0,
+    missedDemand: 0,
+    errorMessage: ''
+  },
+
+  onShow() {
+    this.loadSettlement()
+  },
+
+  async loadSettlement() {
+    const result = await this.$app.$def.game.ensureSettlement()
+    if (!result.ok) {
+      this.errorMessage = result.message
+      return
+    }
+    const state = result.state
+    const day = state.currentDay
+    this.day = state.day
+    this.revenue = day.revenue
+    this.purchaseCost = day.purchaseCost
+    this.netIncome = day.revenue - day.purchaseCost
+    this.served = day.successfulOrders
+    this.lost = day.lostCustomers
+    this.highestCombo = day.highestCombo
+    if (day.challengeId) {
+      const status = day.challengeCompleted && !day.challengeFailed ? '完成并领奖' : '未完成'
+      this.challengeText = `${challenges[day.challengeId].name}：${status}`
+    } else {
+      this.challengeText = ''
+    }
+    this.coins = state.coins
+    this.popularity = state.popularity
+    this.missedDemand = day.missedDemandCount || 0
+    const profit = Math.max(0, day.revenue - day.purchaseCost)
+    this.expGained = balanceConfig.shopExpConfig.baseExpPerDay
+      + Math.floor(profit * balanceConfig.shopExpConfig.expPerProfit)
+      + day.successfulOrders * balanceConfig.shopExpConfig.expPerCustomerServed
+      + (day.challengeCompleted ? balanceConfig.shopExpConfig.expPerChallengeCompleted : 0)
+      + (day.shortageCount === 0 && day.successfulOrders > 0 ? balanceConfig.shopExpConfig.expBonusForNoShortage : 0)
+    this.totalExp = state.storeExp
+    this.showUpgrades = state.day >= 2
+    this.shopLevel = state.shopLevel
+    this.isTrial = this.$app.$def.game.getEditionConfig().isTrial
+    this.shelfLabel = state.upgrades.extendedShelf ? '加长货架 已购' : '加长货架 40'
+    this.signLabel = state.upgrades.newSign ? '新招牌 已购' : '新招牌 60'
+    this.refrigeratorLabel = this.isTrial
+      ? '小冰柜 🔒'
+      : state.upgrades.refrigerator ? '小冰柜 已购' : '小冰柜 80'
+    this.checkoutLabel = this.isTrial
+      ? '快速收银 🔒'
+      : state.upgrades.fastCheckout ? '快速收银 已购' : '快速收银 100'
+    this.nextLabel = state.day >= state.maxDay
+      ? this.isTrial ? '查看体验评价' : '查看经营结果'
+      : '进入下一天'
+  },
+
+  async buyShelf() {
+    await this.buyUpgrade('extendedShelf')
+  },
+
+  async buySign() {
+    await this.buyUpgrade('newSign')
+  },
+
+  async buyRefrigerator() {
+    if (this.isTrial) {
+      this.errorMessage = '正式版开放此升级'
+      return
+    }
+    await this.buyUpgrade('refrigerator')
+  },
+
+  async buyFastCheckout() {
+    if (this.isTrial) {
+      this.errorMessage = '正式版开放此升级'
+      return
+    }
+    await this.buyUpgrade('fastCheckout')
+  },
+
+  async buyUpgrade(upgradeId) {
+    const result = await this.$app.$def.game.buyUpgrade(upgradeId)
+    if (!result.ok) {
+      this.errorMessage = result.message
+      return
+    }
+    this.errorMessage = '升级成功'
+    await this.loadSettlement()
+  },
+
+  async continueGame() {
+    const result = await this.$app.$def.game.continueAfterSettlement()
+    if (!result.ok) {
+      this.errorMessage = result.message
+      return
+    }
+    router.push({ uri: result.state.phase === 'ENDING' ? ROUTES.ENDING : ROUTES.BRIEFING })
+  }
+}
+</script>
+
+<style>
+.page {
+  width: 336px;
+  height: 480px;
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  padding-top: 8px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fff7ec;
+}
+
+.title {
+  width: 312px;
+  height: 36px;
+  color: #5b4636;
+  font-size: 24px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.card {
+  width: 312px;
+  margin-top: 6px;
+  padding: 7px 6px;
+  border-width: 2px;
+  border-color: #e7d8c7;
+  border-radius: 16px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fffdf8;
+}
+
+.status, .subtitle, .error {
+  width: 296px;
+  text-align: center;
+}
+
+.status {
+  height: 22px;
+  color: #6b5b4d;
+  font-size: 15px;
+}
+
+.subtitle {
+  height: 25px;
+  color: #d97825;
+  font-size: 17px;
+  font-weight: bold;
+}
+
+.row {
+  width: 300px;
+  height: 49px;
+  margin-top: 3px;
+  flex-direction: row;
+  justify-content: center;
+}
+
+.product-button {
+  width: 144px;
+  height: 48px;
+  margin-left: 3px;
+  margin-right: 3px;
+  border-radius: 14px;
+  background-color: #67c7c0;
+  color: #ffffff;
+  font-size: 14px;
+}
+
+.button {
+  width: 300px;
+  height: 50px;
+  margin-top: 8px;
+  border-radius: 20px;
+  background-color: #ffa94d;
+  color: #ffffff;
+  font-size: 19px;
+}
+
+.error {
+  height: 24px;
+  margin-top: 3px;
+  color: #b34c3d;
+  font-size: 14px;
+}
+</style>

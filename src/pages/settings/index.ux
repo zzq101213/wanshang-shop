@@ -1,0 +1,137 @@
+<template>
+  <div class="page">
+    <text class="title">设置</text>
+    <div class="card">
+      <text class="option-title">振动反馈</text>
+      <text class="option-hint">点击按钮切换触摸反馈</text>
+      <text class="status">当前：{{vibrationLabel}}</text>
+      <input class="toggle-button" type="button" value="{{toggleLabel}}" onclick="toggleVibration" />
+    </div>
+    <text class="version-text">v{{versionName}} Build {{versionCode}}</text>
+    <input class="back-button" type="button" value="返回" onclick="goBack" />
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+import { versionConfig } from '../../common/config/version.js'
+
+export default {
+  private: {
+    enabled: true,
+    vibrationLabel: '开启',
+    toggleLabel: '关闭振动',
+    versionName: '',
+    versionCode: 0
+  },
+
+  onShow() {
+    this.refresh()
+  },
+
+  refresh() {
+    this.enabled = this.$app.$def.game.getState().settings.vibrationEnabled
+    this.vibrationLabel = this.enabled ? '开启' : '关闭'
+    this.toggleLabel = this.enabled ? '关闭振动' : '开启振动'
+    this.versionName = versionConfig.versionName
+    this.versionCode = versionConfig.versionCode
+  },
+
+  async toggleVibration() {
+    await this.$app.$def.game.setVibrationEnabled(!this.enabled)
+    this.refresh()
+  },
+
+  goBack() {
+    router.back()
+  }
+}
+</script>
+
+<style>
+.page {
+  width: 336px;
+  height: 480px;
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  padding-top: 18px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fff7ec;
+}
+
+.title {
+  width: 312px;
+  height: 44px;
+  color: #5b4636;
+  font-size: 28px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.card {
+  width: 312px;
+  height: 238px;
+  margin-top: 12px;
+  padding: 20px 10px;
+  border-width: 2px;
+  border-color: #e7d8c7;
+  border-radius: 22px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fffdf8;
+}
+
+.option-title, .option-hint, .status {
+  width: 286px;
+  text-align: center;
+}
+
+.option-title {
+  height: 38px;
+  color: #5b4636;
+  font-size: 22px;
+  font-weight: bold;
+}
+
+.option-hint {
+  height: 32px;
+  color: #8a7462;
+  font-size: 14px;
+}
+
+.status {
+  height: 32px;
+  margin-top: 5px;
+  color: #397d75;
+  font-size: 17px;
+}
+
+.toggle-button, .back-button {
+  width: 286px;
+  height: 52px;
+  border-radius: 22px;
+  color: #ffffff;
+  font-size: 19px;
+}
+
+.toggle-button {
+  margin-top: 10px;
+  background-color: #ffa94d;
+}
+
+.back-button {
+  width: 300px;
+  margin-top: 14px;
+  background-color: #67c7c0;
+}
+
+.version-text {
+  height: 20px;
+  margin-top: 8px;
+  color: #baa89a;
+  font-size: 11px;
+  text-align: center;
+}
+</style>
