@@ -4,12 +4,11 @@
     <div class="card">
       <text class="subtitle">今日：{{eventName}}</text>
       <text class="hint">{{eventHint}}</text>
-      <text class="status" if="{{showStrategy}}">热销 {{hotProductName}}</text>
-      <text class="status" if="{{showStrategy}}">冷门 {{coldProductName}}</text>
       <text class="status" if="{{showStrategy}}">挑战 {{challengeName}}</text>
       <text class="hint" if="{{showStrategy}}">{{challengeHint}}</text>
       <text class="focus-label" if="{{focusHint}}">市场风向</text>
       <text class="focus-hint" if="{{focusHint}}">{{focusHint}}</text>
+      <text class="focus-hint" if="{{focusHintSecondary}}">{{focusHintSecondary}}</text>
       <text class="hint" if="{{!showStrategy}}">教学日：前两位顾客会耐心等候</text>
       <div class="steps-card">
         <text class="step-line">先完成进货</text>
@@ -26,20 +25,18 @@
 import router from '@system.router'
 import { ROUTES } from '../../constants/routes.js'
 import { events } from '../../common/config/events.js'
-import { products } from '../../common/config/products.js'
 import { challenges } from '../../common/config/challenges.js'
 
 export default {
-      private: {
+  private: {
     day: 1,
     showStrategy: false,
     eventName: '',
     eventHint: '',
-    hotProductName: '无',
-    coldProductName: '无',
     challengeName: '无',
     challengeHint: '',
     focusHint: '',
+    focusHintSecondary: '',
     errorMessage: ''
   },
 
@@ -60,8 +57,6 @@ export default {
     this.showStrategy = state.day >= 2
     this.eventName = events[day.eventId].name
     this.eventHint = hints[day.eventId] || '留意今日经营变化'
-    this.hotProductName = day.hotProductId ? products[day.hotProductId].name : '无'
-    this.coldProductName = day.coldProductId ? products[day.coldProductId].name : '无'
     const challengeHints = {
       goldService: '达到5连击，奖励15金币',
       stockMaster: '不能让需求商品缺货，奖励15金币',
@@ -71,7 +66,9 @@ export default {
     this.challengeHint = day.challengeId
       ? challengeHints[day.challengeId] || '完成今日目标可获得奖励'
       : ''
-    this.focusHint = (day.dailyFocusHint || '').replace(/\n/g, '；')
+    const focusLines = (day.dailyFocusHint || '').split('\n').filter((line) => line).slice(0, 2)
+    this.focusHint = focusLines[0] || ''
+    this.focusHintSecondary = focusLines[1] || ''
   },
 
   async goStock() {
@@ -155,6 +152,7 @@ export default {
 }
 
 .focus-hint {
+  width: 292px;
   min-height: 22px;
   margin-top: 1px;
   padding-left: 8px;

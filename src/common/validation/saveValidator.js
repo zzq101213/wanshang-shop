@@ -5,16 +5,52 @@ import { ERROR_CODES } from '../../constants/errorCodes.js'
 import { validateGameState } from './stateValidator.js'
 import { editionConfig as defaultEditionConfig } from '../config/edition.js'
 import { products } from '../config/products.js'
+import { customers } from '../config/customers.js'
 import { balanceConfig } from '../config/balance.js'
+import { getBriefingHint } from '../core/demandEngine.js'
 
 function mergeObject(defaultValue, savedValue) {
   return { ...defaultValue, ...(savedValue && typeof savedValue === 'object' ? savedValue : {}) }
 }
 
+function isRecoverableCustomerPlan(customerPlan) {
+  if (!Array.isArray(customerPlan) || customerPlan.length === 0) return false
+  return customerPlan.every((order) => {
+    if (!order || typeof order !== 'object' || Array.isArray(order)) return false
+    if (typeof order.customerType !== 'string' || !customers[order.customerType]) return false
+    if (Array.isArray(order.items) && order.items.length > 0) {
+      return order.items.every((item) => (
+        item &&
+        typeof item === 'object' &&
+        typeof item.productId === 'string' &&
+        Object.prototype.hasOwnProperty.call(products, item.productId)
+      ))
+    }
+    if (order.items !== undefined && !Array.isArray(order.items)) return false
+    return (
+      typeof order.productId === 'string' &&
+      Object.prototype.hasOwnProperty.call(products, order.productId)
+    )
+  })
+}
+
+function refreshDerivedBriefing(dayState) {
+  if (!dayState) return dayState
+  let dailyFocusHint = ''
+  if (isRecoverableCustomerPlan(dayState.customerPlan)) {
+    try {
+      dailyFocusHint = getBriefingHint(dayState.customerPlan)
+    } catch (error) {
+      dailyFocusHint = ''
+    }
+  }
+  return { ...dayState, dailyFocusHint }
+}
+
 function mergeDayState(dayNumber, savedDay) {
   if (!savedDay || typeof savedDay !== 'object' || Array.isArray(savedDay)) return null
   const defaults = createDefaultDayState(dayNumber)
-  return {
+  const merged = {
     ...defaults,
     ...savedDay,
     generation: mergeObject(defaults.generation, savedDay.generation),
@@ -25,6 +61,8 @@ function mergeDayState(dayNumber, savedDay) {
       ? savedDay.emergencyCustomerIndexes
       : defaults.emergencyCustomerIndexes
   }
+  // customerPlan is persisted source data; briefing text is always re-derived and never rerolled.
+  return refreshDerivedBriefing(merged)
 }
 
 function mergeBusinessSnapshot(savedSnapshot, defaults, dayNumber) {
@@ -71,6 +109,16 @@ export function validateAndMigrateSave(savedValue, editionConfig = defaultEditio
     dayHistory: Array.isArray(input.dayHistory) ? input.dayHistory : [],
     currentDay: mergeDayState(Number(input.day) || defaults.day, input.currentDay),
     businessSnapshot: mergeBusinessSnapshot(input.businessSnapshot, defaults, Number(input.day) || defaults.day)
+  }
+  if (value.currentDay && !isRecoverableCustomerPlan(value.currentDay.customerPlan)) {
+    return { ok: false, code: ERROR_CODES.INVALID_SAVE_DATA, message: '存档顾客计划无效' }
+  }
+  if (
+    value.businessSnapshot &&
+    value.businessSnapshot.currentDay &&
+    !isRecoverableCustomerPlan(value.businessSnapshot.currentDay.customerPlan)
+  ) {
+    return { ok: false, code: ERROR_CODES.INVALID_SAVE_DATA, message: '营业快照顾客计划无效' }
   }
   if (!value.currentDay && !['HOME', 'ENDING', 'BOOT'].includes(value.phase)) {
     value.phase = 'HOME'
@@ -128,5 +176,5 @@ export function validateAndMigrateSave(savedValue, editionConfig = defaultEditio
       }
     }
   }
-  return { ok: true, value, migrated: version !== 1 || JSON.stringify(value) !== JSON.stringify(input) }
+  return { ok: true, value, migrated: version !== 3 || JSON.stringify(value) !== JSON.stringify(input) }
 }

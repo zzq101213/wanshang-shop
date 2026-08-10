@@ -3,6 +3,20 @@ import assert from 'node:assert'
 import { products } from '../src/common/config/products.js'
 import { getBriefingHint } from '../src/common/core/demandEngine.js'
 
+test('briefing audit: canonical summary comes from the final customer plan', () => {
+  const plan = [
+    { productId: 'water' },
+    { productId: 'bread' },
+    { productId: 'bread' },
+    { productId: 'stationery' }
+  ]
+
+  assert.equal(
+    getBriefingHint(plan),
+    '主食 比较走俏 · 面包\n饮水 需求偏热 · 矿泉水'
+  )
+})
+
 test('briefing audit: no 病句, no undefined, max 2 lines', () => {
   const allPids = Object.keys(products)
   // Generate various plans and check hints
