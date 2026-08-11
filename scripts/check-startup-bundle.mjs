@@ -8,10 +8,14 @@ const homeBundlePath = resolve(projectRoot, 'build', 'pages', 'home', 'index.js'
 const diagnosticBundlePath = resolve(projectRoot, 'build', 'pages', 'device-diagnostic', 'index.js')
 const activationBundlePath = resolve(projectRoot, 'build', 'pages', 'activation', 'index.js')
 
+const hasDiagnosticBundle = await access(diagnosticBundlePath).then(
+  () => true,
+  () => false
+)
+
 await Promise.all([
   access(appBundlePath),
   access(homeBundlePath),
-  access(diagnosticBundlePath),
   access(activationBundlePath)
 ])
 
@@ -123,6 +127,23 @@ const createReadyApp = async (label) => {
   return app
 }
 
+const loadGatePage = async (app, label) => {
+  const page = await loadBundle(
+    hasDiagnosticBundle ? diagnosticBundlePath : activationBundlePath,
+    `${hasDiagnosticBundle ? 'diagnostic' : 'activation'}-${label}`
+  )
+  page.$app = { $def: app }
+  page.onShow.call(page)
+  return page
+}
+
+const waitForGateDevice = (page, label) => waitFor(
+  () => hasDiagnosticBundle
+    ? page.deviceReady || page.deviceApiStatus === 'FAIL'
+    : page.deviceReady || (!page.loadingDevice && page.statusClass === 'failed'),
+  `${label}: gate lifecycle did not settle`
+)
+
 try {
   const scenarios = [
     { label: 'empty-save', value: null, expectedCode: null, readFailure: false },
@@ -160,19 +181,8 @@ try {
   storage.clear()
   routerActions.length = 0
   const inactiveApp = await createReadyApp('inactive')
-  const inactiveDiagnostic = await loadBundle(diagnosticBundlePath, 'diagnostic-inactive')
-  inactiveDiagnostic.$app = { $def: inactiveApp }
-  inactiveDiagnostic.onShow.call(inactiveDiagnostic)
-  await waitFor(
-    () => inactiveDiagnostic.deviceReady || inactiveDiagnostic.deviceApiStatus === 'FAIL',
-    () => `inactive: diagnostic lifecycle did not settle (${JSON.stringify({
-      initialGateStarted: inactiveDiagnostic.initialGateStarted,
-      loading: inactiveDiagnostic.loading,
-      requestGeneration: inactiveDiagnostic.requestGeneration,
-      destroyed: inactiveDiagnostic.destroyed,
-      deviceApiStatus: inactiveDiagnostic.deviceApiStatus
-    })})`
-  )
+  const inactiveDiagnostic = await loadGatePage(inactiveApp, 'inactive')
+  await waitForGateDevice(inactiveDiagnostic, 'inactive')
   expect(
     inactiveDiagnostic.deviceCode === 'WS-4CPM-G9YE',
     `inactive: device code mismatch (${JSON.stringify({
@@ -182,24 +192,24 @@ try {
       rawDeviceIdLength: inactiveDiagnostic.rawDeviceIdLength
     })})`
   )
-  expect(inactiveDiagnostic.showContinueButton === true, 'inactive: continue action missing')
   expect(routerActions.length === 0, 'inactive: gate bypassed to another page')
-  inactiveDiagnostic.continueVerification.call(inactiveDiagnostic)
-  expect(
-    routerActions.length === 1 &&
-      routerActions[0].method === 'replace' &&
-      routerActions[0].uri === '/pages/activation',
-    'inactive: continue did not replace diagnostic with activation'
-  )
+  if (hasDiagnosticBundle) {
+    expect(inactiveDiagnostic.showContinueButton === true, 'inactive: continue action missing')
+    inactiveDiagnostic.continueVerification.call(inactiveDiagnostic)
+    expect(
+      routerActions.length === 1 &&
+        routerActions[0].method === 'replace' &&
+        routerActions[0].uri === '/pages/activation',
+      'inactive: continue did not replace diagnostic with activation'
+    )
+  }
 
   storage.clear()
   routerActions.length = 0
   const activeApp = await createReadyApp('active')
   const activated = await activeApp.licenseManager.activate('AT7N-G8ED-VXZ8')
   expect(activated.ok === true, 'active: fixture activation failed')
-  const activeDiagnostic = await loadBundle(diagnosticBundlePath, 'diagnostic-active')
-  activeDiagnostic.$app = { $def: activeApp }
-  activeDiagnostic.onShow.call(activeDiagnostic)
+  const activeDiagnostic = await loadGatePage(activeApp, 'active')
   await waitFor(
     () => routerActions.length > 0 || activeDiagnostic.deviceApiStatus === 'FAIL',
     'active: diagnostic lifecycle did not settle'
@@ -239,21 +249,28 @@ try {
   storage.delete('wrist_shop_game_state')
   expect(await activationApp.licenseManager.isActivated(), 'isolation: game clear removed license')
   storage.set('wrist_shop_game_state', savedGame)
-  expect((await activationApp.licenseManager.clearActivationForDev()).ok, 'isolation: dev reset failed')
+  if (hasDiagnosticBundle) {
+    expect((await activationApp.licenseManager.clearActivationForDev()).ok, 'isolation: dev reset failed')
+  } else {
+    expect(
+      typeof activationApp.licenseManager.clearActivationForDev === 'undefined',
+      'release: development activation reset leaked into runtime'
+    )
+    storage.delete('wrist_shop_license_v1')
+  }
   expect(storage.get('wrist_shop_game_state') === savedGame, 'isolation: license clear removed game save')
 
   storage.clear()
   storage.set('wrist_shop_license_v1', '{broken')
   routerActions.length = 0
   const corruptApp = await createReadyApp('corrupt-license')
-  const corruptDiagnostic = await loadBundle(diagnosticBundlePath, 'diagnostic-corrupt')
-  corruptDiagnostic.$app = { $def: corruptApp }
-  corruptDiagnostic.onShow.call(corruptDiagnostic)
-  await waitFor(
-    () => corruptDiagnostic.showContinueButton || corruptDiagnostic.deviceApiStatus === 'FAIL',
-    'corrupt license: diagnostic lifecycle did not settle'
-  )
-  expect(corruptDiagnostic.showContinueButton === true, 'corrupt license: no recovery action')
+  const corruptDiagnostic = await loadGatePage(corruptApp, 'corrupt')
+  await waitForGateDevice(corruptDiagnostic, 'corrupt license')
+  if (hasDiagnosticBundle) {
+    expect(corruptDiagnostic.showContinueButton === true, 'corrupt license: no recovery action')
+  } else {
+    expect(corruptDiagnostic.deviceReady === true, 'corrupt license: activation recovery missing')
+  }
   expect(routerActions.length === 0, 'corrupt license: gate failed open')
 
   storage.clear()
@@ -277,19 +294,23 @@ try {
   routerActions.length = 0
   const unavailableApp = await createReadyApp('device-unavailable')
   deviceIdAvailable = false
-  const unavailableDiagnostic = await loadBundle(diagnosticBundlePath, 'diagnostic-unavailable')
-  unavailableDiagnostic.$app = { $def: unavailableApp }
-  unavailableDiagnostic.onShow.call(unavailableDiagnostic)
+  const unavailableDiagnostic = await loadGatePage(unavailableApp, 'unavailable')
   await waitFor(
-    () => unavailableDiagnostic.showRetryButton,
-    'device unavailable: diagnostic lifecycle did not settle'
+    () => hasDiagnosticBundle
+      ? unavailableDiagnostic.showRetryButton
+      : (!unavailableDiagnostic.loadingDevice && unavailableDiagnostic.statusClass === 'failed'),
+    'device unavailable: gate lifecycle did not settle'
   )
-  expect(unavailableDiagnostic.showRetryButton === true, 'device unavailable: retry missing')
+  if (hasDiagnosticBundle) {
+    expect(unavailableDiagnostic.showRetryButton === true, 'device unavailable: retry missing')
+  } else {
+    expect(unavailableDiagnostic.deviceReady === false, 'device unavailable: activation failed open')
+  }
   expect(routerActions.length === 0, 'device unavailable: gate failed open')
   deviceIdAvailable = true
 
   console.log(
-    `STARTUP_BUNDLE_OK scenarios=${scenarios.map((item) => item.label).join(',')},` +
+    `STARTUP_BUNDLE_OK gate=${hasDiagnosticBundle ? 'diagnostic' : 'activation'} scenarios=${scenarios.map((item) => item.label).join(',')},` +
     'license-inactive,license-active,activation,save-license-isolation,corrupt-license,' +
     'license-write-failure,device-unavailable'
   )
