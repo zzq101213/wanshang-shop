@@ -1,0 +1,41 @@
+{
+  "scope": "isolated V2-A2 capability probes; production src unchanged",
+  "toolkitVersion": "2.0.5",
+  "simulator": {
+    "name": "Vela_WristShop_Band10Pro_336x480",
+    "image": "vela-miwear-watch-5.0",
+    "display": "336x480",
+    "cameraFront": "None",
+    "cameraBack": "None"
+  },
+  "observationWindowSeconds": 12,
+  "results": {
+    "interconnect": {
+      "module": "@system.interconnect",
+      "build": "PASS",
+      "runtime": "PARTIAL",
+      "evidence": "Module and instance loaded; connection.send exists. The simulator connection object does not expose the documented diagnosis method and no phone peer was available.",
+      "screenshot": "interconnect-result.png"
+    },
+    "bluetoothBle": {
+      "module": "@system.bluetooth.ble",
+      "build": "PASS_WITH_UNKNOWN_FEATURE_WARNING",
+      "runtime": "BLOCKED",
+      "evidence": "Toolkit warned that system.bluetooth.ble is unknown. The simulator never rendered the probe page and logs stopped at AIOTJS createModules."
+    },
+    "nativeCrypto": {
+      "module": "@system.crypto",
+      "algorithm": "RSA-SHA256",
+      "build": "PASS",
+      "runtime": "PASS",
+      "evidence": "RSA-SHA256 accepted the valid signature, rejected the tampered payload, and both callbacks completed in 56 ms total.",
+      "screenshot": "crypto-result.png"
+    }
+  },
+  "tokenPrototype": {
+    "binaryBytes": 73,
+    "base64urlCharactersWithPrefix": 103,
+    "signatureBytes": 64,
+    "truncatedSignatureRejected": true
+  }
+}

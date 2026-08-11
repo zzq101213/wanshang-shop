@@ -1,0 +1,66 @@
+<template>
+  <div class="page">
+    <text class="title">Interconnect Probe</text>
+    <text class="state-label">State</text>
+    <text class="state-value">{{ state }}</text>
+    <text class="detail-label">Detail</text>
+    <text class="detail">{{ detail }}</text>
+  </div>
+</template>
+
+<script>
+import interconnect from '@system.interconnect'
+
+export default {
+  data: { state: 'CHECKING', detail: 'module pending' },
+  onInit() {
+    try {
+      if (!interconnect || typeof interconnect.instance !== 'function') {
+        this.state = 'UNAVAILABLE'
+        this.detail = 'instance missing'
+        console.info('V2A2_RESULT|INTERCONNECT|UNAVAILABLE|instance missing')
+        return
+      }
+      const connection = interconnect.instance()
+      this.state = 'MODULE_OK'
+      const hasSend = connection && typeof connection.send === 'function'
+      this.detail = 'send ' + (hasSend ? 'yes' : 'no') + ', diagnosis pending'
+      console.info('V2A2_RESULT|INTERCONNECT|MODULE_OK|send=' + hasSend)
+      connection.onmessage = (data) => {
+        const value = data && data.data
+        const length = typeof value === 'string' ? value.length : 0
+        console.info('V2A2_RESULT|INTERCONNECT|MESSAGE|length=' + length)
+      }
+      if (!connection || typeof connection.diagnosis !== 'function') {
+        this.detail = 'send ' + (hasSend ? 'yes' : 'no') + ', diagnosis no'
+        console.info('V2A2_RESULT|INTERCONNECT|NO_DIAGNOSIS|send=' + hasSend)
+        return
+      }
+      connection.diagnosis({
+        success: (data) => {
+          const status = data && data.status
+          this.detail = 'diagnosis status ' + status
+          console.info('V2A2_RESULT|INTERCONNECT|DIAGNOSIS_OK|status=' + status)
+        },
+        fail: (data, code) => {
+          this.detail = 'disconnected code ' + code
+          console.info('V2A2_RESULT|INTERCONNECT|DIAGNOSIS_FAIL|code=' + code)
+        }
+      })
+    } catch (error) {
+      this.state = 'ERROR'
+      this.detail = error && error.message ? error.message : String(error)
+      console.info('V2A2_RESULT|INTERCONNECT|ERROR|' + this.detail)
+    }
+  }
+}
+</script>
+
+<style>
+.page { width: 336px; height: 480px; flex-direction: column; background-color: #101a24; padding: 42px 20px; }
+.title { position: absolute; left: 20px; top: 42px; color: #ffffff; font-size: 24px; font-weight: bold; }
+.state-label { position: absolute; left: 20px; top: 105px; color: #71889a; font-size: 14px; }
+.state-value { position: absolute; left: 20px; top: 130px; color: #7ee0a1; font-size: 17px; }
+.detail-label { position: absolute; left: 20px; top: 185px; color: #71889a; font-size: 14px; }
+.detail { position: absolute; left: 20px; top: 210px; width: 296px; color: #a8c4d8; font-size: 14px; }
+</style>

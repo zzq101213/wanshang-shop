@@ -1,0 +1,82 @@
+<template>
+  <div class="page">
+    <text class="title">Native Crypto Probe</text>
+    <text class="state-label">State</text>
+    <text class="state-value">{{ state }}</text>
+    <text class="detail-label">Detail</text>
+    <text class="detail">{{ detail }}</text>
+  </div>
+</template>
+
+<script>
+import crypto from '@system.crypto'
+
+const PROBE_DATA = 'WRIST_SHOP_NATIVE_RSA_PROBE_V1'
+const PROBE_SIGNATURE = 'RLmzmrpcxnlBWUbEtpg9wtmXEG1cfEcEVgcmfb0w2WH31lI6uKG+Nh9haxOepEC08uDqiTV1QZDnK4rRM6IM+Dffhd9bgUAiSRnXTc2IhfdCaMixdcb2SAhAo7oN6blharJyT7kC3pfthTFfRSYBX+b3WATCXE+2bBfWgS2cvvZ7OvM9z4YfPEfZuwIjFicYGXHnXif6mXzBfGXGuhn73p2pPtDK94sT7lrHZj8pmdmcy4Ul9LIszZHAREBoQlw8JMUURTgOSuZpxAths3fnIWTFBL2EG4FVPRktK5N/uqK2YFcBIWgA4Jo1QN73AJW9oNHfxxfa98tKWQWB1mUG8Q=='
+const PROBE_PUBLIC_KEY = '-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAl5K7QLEYgGeqIoSOJU7n\nfmStsbQqMkUiuV0Ob+GoibQ8Whz6XGWFXOojekHCtsyz8SpzJ+UJQtVLcBI9nlg4\naZFJ0sD8GPHBpnadadXEAOOwlEfkE/b+iKlvOCDjctYLkPGFaP6y6X27cJlpcij6\nM6jgQYEUWJhvU2eGUtayUO1r7z6Ia5MXUNpAxauf+EYS61TL4uALt/KxqvSBBrLa\nko7vDv64bX5WzYsAEUo5zFSp4SybmQjqrJou+jaNK81MxuXTF+2au27Y8/uIMaSr\nFSb06M2yLYvJdjtdE4sqH3o79YtEEk9dH47ew7jmHiBtXyNnwk1qa5DvYsoOqiJT\nYQIDAQAB\n-----END PUBLIC KEY-----\n'
+
+export default {
+  data: { state: 'CHECKING', detail: 'module pending' },
+  onInit() {
+    try {
+      if (!crypto || typeof crypto.verify !== 'function') {
+        this.state = 'UNAVAILABLE'
+        this.detail = 'verify missing'
+        console.info('V2A2_RESULT|CRYPTO|UNAVAILABLE|verify missing')
+        return
+      }
+      this.state = 'MODULE_OK'
+      this.detail = 'verification pending'
+      console.info('V2A2_RESULT|CRYPTO|MODULE_OK')
+      const startedAt = Date.now()
+      crypto.verify({
+        data: PROBE_DATA,
+        algo: 'RSA-SHA256',
+        signature: PROBE_SIGNATURE,
+        publicKey: PROBE_PUBLIC_KEY,
+        success: (result) => {
+          if (result !== true) {
+            this.state = 'VALID_REJECTED'
+            this.detail = 'valid result ' + String(result)
+            return
+          }
+          crypto.verify({
+            data: PROBE_DATA + '_TAMPERED',
+            algo: 'RSA-SHA256',
+            signature: PROBE_SIGNATURE,
+            publicKey: PROBE_PUBLIC_KEY,
+            success: (tamperedResult) => {
+              const elapsed = Date.now() - startedAt
+              this.state = tamperedResult === false ? 'RSA_VERIFY_OK' : 'TAMPER_ACCEPTED'
+              this.detail = 'valid true, tamper ' + String(tamperedResult) + ', ' + elapsed + ' ms'
+              console.info('V2A2_RESULT|CRYPTO|' + this.state + '|elapsed=' + elapsed)
+            },
+            fail: (data, code) => {
+              this.state = 'TAMPER_CHECK_FAIL'
+              this.detail = 'code ' + code
+            }
+          })
+        },
+        fail: (data, code) => {
+          this.state = 'RSA_VERIFY_FAIL'
+          this.detail = 'code ' + code
+          console.info('V2A2_RESULT|CRYPTO|RSA_VERIFY_FAIL|code=' + code)
+        }
+      })
+    } catch (error) {
+      this.state = 'ERROR'
+      this.detail = error && error.message ? error.message : String(error)
+      console.info('V2A2_RESULT|CRYPTO|ERROR|' + this.detail)
+    }
+  }
+}
+</script>
+
+<style>
+.page { width: 336px; height: 480px; flex-direction: column; background-color: #101a24; padding: 42px 20px; }
+.title { position: absolute; left: 20px; top: 42px; color: #ffffff; font-size: 24px; font-weight: bold; }
+.state-label { position: absolute; left: 20px; top: 105px; color: #71889a; font-size: 14px; }
+.state-value { position: absolute; left: 20px; top: 130px; color: #7ee0a1; font-size: 17px; }
+.detail-label { position: absolute; left: 20px; top: 185px; color: #71889a; font-size: 14px; }
+.detail { position: absolute; left: 20px; top: 210px; width: 296px; color: #a8c4d8; font-size: 14px; }
+</style>

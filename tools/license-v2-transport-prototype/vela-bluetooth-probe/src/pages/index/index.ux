@@ -1,0 +1,44 @@
+<template>
+  <div class="page">
+    <text class="title">Bluetooth BLE Probe</text>
+    <text class="state-label">State</text>
+    <text class="state-value">{{ state }}</text>
+    <text class="detail-label">Detail</text>
+    <text class="detail">{{ detail }}</text>
+  </div>
+</template>
+
+<script>
+import bluetoothBLE from '@system.bluetooth.ble'
+
+export default {
+  data: { state: 'CHECKING', detail: 'module pending' },
+  onInit() {
+    try {
+      if (!bluetoothBLE) {
+        this.state = 'UNAVAILABLE'
+        this.detail = 'module missing'
+        console.info('V2A2_RESULT|BLUETOOTH_BLE|UNAVAILABLE')
+        return
+      }
+      this.state = 'MODULE_OK'
+      const keys = Object.keys(bluetoothBLE)
+      this.detail = 'keys ' + keys.length
+      console.info('V2A2_RESULT|BLUETOOTH_BLE|MODULE_OK|keys=' + keys.join(','))
+    } catch (error) {
+      this.state = 'ERROR'
+      this.detail = error && error.message ? error.message : String(error)
+      console.info('V2A2_RESULT|BLUETOOTH_BLE|ERROR|' + this.detail)
+    }
+  }
+}
+</script>
+
+<style>
+.page { width: 336px; height: 480px; flex-direction: column; background-color: #101a24; padding: 42px 20px; }
+.title { position: absolute; left: 20px; top: 42px; color: #ffffff; font-size: 24px; font-weight: bold; }
+.state-label { position: absolute; left: 20px; top: 105px; color: #71889a; font-size: 14px; }
+.state-value { position: absolute; left: 20px; top: 130px; color: #7ee0a1; font-size: 17px; }
+.detail-label { position: absolute; left: 20px; top: 185px; color: #71889a; font-size: 14px; }
+.detail { position: absolute; left: 20px; top: 210px; width: 296px; color: #a8c4d8; font-size: 14px; }
+</style>
