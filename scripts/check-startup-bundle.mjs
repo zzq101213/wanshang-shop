@@ -66,23 +66,50 @@ globalThis.$app_require$ = (id) => {
   throw new Error(`UNPACKAGED_RUNTIME_MODULE: ${id}`)
 }
 
+const cloneComponentState = (value) => {
+  if (Array.isArray(value)) return value.map(cloneComponentState)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, cloneComponentState(item)])
+    )
+  }
+  return value
+}
+
+const materializeComponent = (component) => {
+  if (component && component.private && typeof component.private === 'object') {
+    Object.assign(component, cloneComponentState(component.private))
+  }
+  return component
+}
+
 const loadBundle = async (path, label) => {
   const exports = {}
   const source = await readFile(path, 'utf8')
   const url = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}#${label}`
   const module = await import(url)
   module.default(globalThis, globalThis, globalThis, exports, () => {})
-  if (exports.default) return exports.default
+  if (exports.default) return materializeComponent(exports.default)
   if (typeof exports.entry === 'function') {
     const componentExports = {}
     exports.entry(componentExports)
-    if (componentExports.default) return componentExports.default
+    if (componentExports.default) return materializeComponent(componentExports.default)
   }
   throw new Error(`${label} bundle did not export a component`)
 }
 
 const expect = (condition, message) => {
   if (!condition) throw new Error(message)
+}
+
+const waitFor = async (predicate, message, timeoutMs = 1000) => {
+  const deadline = Date.now() + timeoutMs
+  while (!predicate()) {
+    if (Date.now() >= deadline) {
+      throw new Error(typeof message === 'function' ? message() : message)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
 }
 
 const createReadyApp = async (label) => {
@@ -135,8 +162,26 @@ try {
   const inactiveApp = await createReadyApp('inactive')
   const inactiveDiagnostic = await loadBundle(diagnosticBundlePath, 'diagnostic-inactive')
   inactiveDiagnostic.$app = { $def: inactiveApp }
-  await inactiveDiagnostic.onShow.call(inactiveDiagnostic)
-  expect(inactiveDiagnostic.deviceCode === 'WS-4CPM-G9YE', 'inactive: device code missing')
+  inactiveDiagnostic.onShow.call(inactiveDiagnostic)
+  await waitFor(
+    () => inactiveDiagnostic.deviceReady || inactiveDiagnostic.deviceApiStatus === 'FAIL',
+    () => `inactive: diagnostic lifecycle did not settle (${JSON.stringify({
+      initialGateStarted: inactiveDiagnostic.initialGateStarted,
+      loading: inactiveDiagnostic.loading,
+      requestGeneration: inactiveDiagnostic.requestGeneration,
+      destroyed: inactiveDiagnostic.destroyed,
+      deviceApiStatus: inactiveDiagnostic.deviceApiStatus
+    })})`
+  )
+  expect(
+    inactiveDiagnostic.deviceCode === 'WS-4CPM-G9YE',
+    `inactive: device code mismatch (${JSON.stringify({
+      deviceCode: inactiveDiagnostic.deviceCode,
+      deviceApiStatus: inactiveDiagnostic.deviceApiStatus,
+      errorMessage: inactiveDiagnostic.errorMessage,
+      rawDeviceIdLength: inactiveDiagnostic.rawDeviceIdLength
+    })})`
+  )
   expect(inactiveDiagnostic.showContinueButton === true, 'inactive: continue action missing')
   expect(routerActions.length === 0, 'inactive: gate bypassed to another page')
   inactiveDiagnostic.continueVerification.call(inactiveDiagnostic)
@@ -154,7 +199,11 @@ try {
   expect(activated.ok === true, 'active: fixture activation failed')
   const activeDiagnostic = await loadBundle(diagnosticBundlePath, 'diagnostic-active')
   activeDiagnostic.$app = { $def: activeApp }
-  await activeDiagnostic.onShow.call(activeDiagnostic)
+  activeDiagnostic.onShow.call(activeDiagnostic)
+  await waitFor(
+    () => routerActions.length > 0 || activeDiagnostic.deviceApiStatus === 'FAIL',
+    'active: diagnostic lifecycle did not settle'
+  )
   expect(
     routerActions.length === 1 && routerActions[0].uri === '/pages/home',
     'active: cold start did not replace gate with home'
@@ -165,7 +214,11 @@ try {
   const activationApp = await createReadyApp('activation')
   const activationPage = await loadBundle(activationBundlePath, 'activation-page')
   activationPage.$app = { $def: activationApp }
-  await activationPage.onShow.call(activationPage)
+  activationPage.onShow.call(activationPage)
+  await waitFor(
+    () => activationPage.deviceReady || activationPage.statusClass === 'error',
+    'activation: page lifecycle did not settle'
+  )
   expect(activationPage.deviceCode === 'WS-4CPM-G9YE', 'activation: device code missing')
   await activationPage.activateLicense.call(activationPage)
   expect(activationPage.statusMessage === '请输入激活码', 'activation: empty code was not rejected')
@@ -195,7 +248,11 @@ try {
   const corruptApp = await createReadyApp('corrupt-license')
   const corruptDiagnostic = await loadBundle(diagnosticBundlePath, 'diagnostic-corrupt')
   corruptDiagnostic.$app = { $def: corruptApp }
-  await corruptDiagnostic.onShow.call(corruptDiagnostic)
+  corruptDiagnostic.onShow.call(corruptDiagnostic)
+  await waitFor(
+    () => corruptDiagnostic.showContinueButton || corruptDiagnostic.deviceApiStatus === 'FAIL',
+    'corrupt license: diagnostic lifecycle did not settle'
+  )
   expect(corruptDiagnostic.showContinueButton === true, 'corrupt license: no recovery action')
   expect(routerActions.length === 0, 'corrupt license: gate failed open')
 
@@ -205,7 +262,11 @@ try {
   storageWriteFailureKey = 'wrist_shop_license_v1'
   const writeFailPage = await loadBundle(activationBundlePath, 'activation-write-failure')
   writeFailPage.$app = { $def: writeFailApp }
-  await writeFailPage.onShow.call(writeFailPage)
+  writeFailPage.onShow.call(writeFailPage)
+  await waitFor(
+    () => writeFailPage.deviceReady || writeFailPage.statusClass === 'error',
+    'write failure: activation lifecycle did not settle'
+  )
   writeFailPage.compactCode = 'AT7NG8EDVXZ8'
   await writeFailPage.activateLicense.call(writeFailPage)
   expect(writeFailPage.statusMessage === '保存激活信息失败', 'write failure: wrong status')
@@ -218,7 +279,11 @@ try {
   deviceIdAvailable = false
   const unavailableDiagnostic = await loadBundle(diagnosticBundlePath, 'diagnostic-unavailable')
   unavailableDiagnostic.$app = { $def: unavailableApp }
-  await unavailableDiagnostic.onShow.call(unavailableDiagnostic)
+  unavailableDiagnostic.onShow.call(unavailableDiagnostic)
+  await waitFor(
+    () => unavailableDiagnostic.showRetryButton,
+    'device unavailable: diagnostic lifecycle did not settle'
+  )
   expect(unavailableDiagnostic.showRetryButton === true, 'device unavailable: retry missing')
   expect(routerActions.length === 0, 'device unavailable: gate failed open')
   deviceIdAvailable = true
