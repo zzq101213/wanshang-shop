@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { SAVE_KEYS } from '../src/constants/saveKeys.js'
 import { createDeviceIdentityService, createStaticDeviceIdProvider } from '../src/common/license/deviceIdentityService.js'
 import { createLicenseManager } from '../src/common/license/licenseManager.js'
+import { createDevLicenseManager } from '../src/common/license/devLicenseManager.js'
 import { LICENSE_STORAGE_KEY } from '../src/common/license/licenseStorage.js'
 import { generateActivationCode, generateDeviceCode } from '../src/common/license/seedLicenseBackend.js'
 import { createMemoryStorageAdapter, createSaveService } from '../src/common/services/saveService.js'
@@ -12,10 +13,10 @@ const RAW_DEVICE_ID = 'COMMERCIAL-QA-STORAGE-DEVICE'
 const GAME_STATE = Object.freeze({ schemaVersion: 1, coins: 88, day: 2 })
 
 function createManager(adapter, allowDevReset = false) {
-  return createLicenseManager({
+  const factory = allowDevReset ? createDevLicenseManager : createLicenseManager
+  return factory({
     deviceIdentityService: createDeviceIdentityService(createStaticDeviceIdProvider(RAW_DEVICE_ID)),
-    storageAdapter: adapter,
-    allowDevReset
+    storageAdapter: adapter
   })
 }
 

@@ -15,6 +15,7 @@
     "src/app.ux",
     "src/manifest.json",
     "src/constants/routes.js",
+    "src/common/config/activeCommercialMode.js",
     "src/common/license/",
     "src/pages/activation/",
     "src/pages/device-diagnostic/"

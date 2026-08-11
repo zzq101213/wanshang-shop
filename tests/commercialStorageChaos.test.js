@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { SAVE_KEYS } from '../src/constants/saveKeys.js'
 import { resolveLicenseDestination } from '../src/common/license/licenseGate.js'
 import { createLicenseManager } from '../src/common/license/licenseManager.js'
+import { createDevLicenseManager } from '../src/common/license/devLicenseManager.js'
 import {
   createLicenseStorage,
   LICENSE_STORAGE_KEY
@@ -90,10 +91,12 @@ function createTrackedStorageAdapter(initialValues = {}) {
 }
 
 function createManager(adapter, options = {}) {
-  return createLicenseManager({
+  const factory = options.allowDevReset === true
+    ? createDevLicenseManager
+    : createLicenseManager
+  return factory({
     deviceIdentityService: fixedDeviceIdentity,
-    storageAdapter: adapter,
-    allowDevReset: options.allowDevReset === true
+    storageAdapter: adapter
   })
 }
 

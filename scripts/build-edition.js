@@ -11,6 +11,9 @@ const editionModuleUrl = `data:text/javascript;base64,${Buffer.from(editionConfi
 const { editionConfig, fullEditionConfig } = await import(editionModuleUrl)
 const selectedId = process.argv[2]
 const command = process.argv[3]
+const commercialMode = process.env.WRIST_SHOP_COMMERCIAL_MODE || (
+  command === 'release' ? 'release' : 'dev'
+)
 const editions = { trial: editionConfig, full: fullEditionConfig }
 const selected = editions[selectedId]
 
@@ -18,12 +21,20 @@ if (!selected || !['build', 'release'].includes(command)) {
   console.error('用法: node scripts/build-edition.js <trial|full> <build|release>')
   process.exit(2)
 }
+if (!['dev', 'release'].includes(commercialMode)) {
+  console.error('WRIST_SHOP_COMMERCIAL_MODE 必须为 dev 或 release')
+  process.exit(2)
+}
 
 const manifestPath = join(projectRoot, 'src', 'manifest.json')
 const activeEditionPath = join(projectRoot, 'src', 'common', 'config', 'activeEdition.js')
+const activeCommercialModePath = join(projectRoot, 'src', 'common', 'config', 'activeCommercialMode.js')
+const activeLicenseManagerPath = join(projectRoot, 'src', 'common', 'license', 'activeLicenseManager.js')
 const sourceModuleTypePath = join(projectRoot, 'src', 'package.json')
 const originalManifest = readFileSync(manifestPath, 'utf8')
 const originalActiveEdition = readFileSync(activeEditionPath, 'utf8')
+const originalActiveCommercialMode = readFileSync(activeCommercialModePath, 'utf8')
+const originalActiveLicenseManager = readFileSync(activeLicenseManagerPath, 'utf8')
 const hadSourceModuleType = existsSync(sourceModuleTypePath)
 const originalSourceModuleType = hadSourceModuleType
   ? readFileSync(sourceModuleTypePath, 'utf8')
@@ -31,6 +42,10 @@ const originalSourceModuleType = hadSourceModuleType
 const manifest = JSON.parse(originalManifest)
 manifest.package = selected.packageName
 manifest.name = selected.displayName
+if (commercialMode === 'release') {
+  manifest.router.entry = 'pages/activation'
+  delete manifest.router.pages['pages/device-diagnostic']
+}
 
 const exportName = selectedId === 'trial' ? 'editionConfig' : 'fullEditionConfig'
 const activeEditionSource = [
@@ -39,10 +54,28 @@ const activeEditionSource = [
   `export const activeEditionConfig = ${exportName}`,
   ''
 ].join('\n')
+const activeCommercialModeSource = commercialMode === 'release'
+  ? "export const COMMERCIAL_DEV_LABEL = ''\n"
+  : "export const COMMERCIAL_DEV_LABEL = 'COMMERCIAL DEV ONLY'\n"
+const activeLicenseManagerSource = commercialMode === 'release'
+  ? [
+      "import { createLicenseManager } from './licenseManager.js'",
+      '',
+      'export const createActiveLicenseManager = createLicenseManager',
+      ''
+    ].join('\n')
+  : [
+      "import { createDevLicenseManager } from './devLicenseManager.js'",
+      '',
+      'export const createActiveLicenseManager = createDevLicenseManager',
+      ''
+    ].join('\n')
 
 try {
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
   writeFileSync(activeEditionPath, activeEditionSource, 'utf8')
+  writeFileSync(activeCommercialModePath, activeCommercialModeSource, 'utf8')
+  writeFileSync(activeLicenseManagerPath, activeLicenseManagerSource, 'utf8')
   // AIoT toolkit 2.0.5 transpiles source modules to CommonJS before Rspack parses
   // them. The project root is ESM for Node tests, so mark only the temporary
   // SDK source tree as CommonJS to ensure recursive imports are bundled.
@@ -88,6 +121,8 @@ try {
 } finally {
   writeFileSync(manifestPath, originalManifest, 'utf8')
   writeFileSync(activeEditionPath, originalActiveEdition, 'utf8')
+  writeFileSync(activeCommercialModePath, originalActiveCommercialMode, 'utf8')
+  writeFileSync(activeLicenseManagerPath, originalActiveLicenseManager, 'utf8')
   if (hadSourceModuleType) {
     writeFileSync(sourceModuleTypePath, originalSourceModuleType, 'utf8')
   } else if (existsSync(sourceModuleTypePath)) {

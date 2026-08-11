@@ -6,8 +6,10 @@ import {
   createDeviceIdentityService,
   createStaticDeviceIdProvider
 } from '../src/common/license/deviceIdentityService.js'
-import { resolveLicenseDestination } from '../src/common/license/licenseGate.js'
+import { LICENSE_DESTINATIONS, resolveLicenseDestination } from '../src/common/license/licenseGate.js'
 import { createLicenseManager } from '../src/common/license/licenseManager.js'
+import { createActivationFlow } from '../src/common/license/activationFlow.js'
+import { runAsyncOperation } from '../src/common/license/asyncOperation.js'
 import { LICENSE_STORAGE_KEY } from '../src/common/license/licenseStorage.js'
 import {
   generateActivationCode,
@@ -15,6 +17,7 @@ import {
   verifyActivationCode
 } from '../src/common/license/seedLicenseBackend.js'
 import { createMemoryStorageAdapter } from '../src/common/services/saveService.js'
+import { ROUTES } from '../src/constants/routes.js'
 
 const RAW_DEVICE_ID = 'BAND10PRO-COMMERCIAL-SOAK-2026'
 const COLD_START_ROUNDS = 100
@@ -628,6 +631,11 @@ test('executable diagnostic retry storm has bounded pending requests and retaine
     createDeviceIdentityService,
     createStaticDeviceIdProvider,
     createLicenseManager,
+    runAsyncOperation,
+    resolveLicenseDestination,
+    LICENSE_DESTINATIONS,
+    ROUTES,
+    router: { replace() {} },
     createVelaDeviceIdProvider: () => deferred.provider,
     createVelaStorageAdapter: () => trackedStorage.adapter
   })
@@ -639,6 +647,7 @@ test('executable diagnostic retry storm has bounded pending requests and retaine
   for (let wave = 0; wave < waves; wave += 1) {
     const first = page.retry()
     const duplicates = Array.from({ length: clicksPerWave - 1 }, () => page.retry())
+    await Promise.resolve()
     assert.equal(deferred.tracker.calls, wave + 1, `wave ${wave}: retry was not deduplicated`)
     assert.equal(deferred.tracker.pendingRequests, 1, `wave ${wave}: device pending count`)
     assert.equal(deferred.tracker.retainedCallbacks, 1, `wave ${wave}: callback retention`)
@@ -660,4 +669,44 @@ test('executable diagnostic retry storm has bounded pending requests and retaine
   assert.ok(trackedStorage.tracker.peakPendingRequests <= 1)
 })
 
-test.todo('production commercial controller cancels or generation-guards async completion after page hide/destroy')
+test('production activation flow ignores completion after page destruction cancellation', async () => {
+  let releaseActivation
+  let statusReads = 0
+  let navigationCallbacks = 0
+  const flow = createActivationFlow({
+    licenseManager: {
+      activate() {
+        return new Promise((resolve) => {
+          releaseActivation = () => resolve({
+            ok: true,
+            value: { deviceCode: generatedDevice.value }
+          })
+        })
+      },
+      async getLicenseStatus() {
+        statusReads += 1
+        return { ok: true, activated: true, deviceCode: generatedDevice.value }
+      }
+    },
+    onActivated() {
+      navigationCallbacks += 1
+    },
+    timeoutMs: 100
+  })
+
+  const pending = flow.activate(VALID_ACTIVATION_CODE)
+  while (!releaseActivation) await Promise.resolve()
+  flow.cancel()
+  releaseActivation()
+  const result = await pending
+
+  assert.equal(result.ok, false)
+  assert.equal(result.code, 'ACTIVATION_CANCELLED')
+  assert.equal(statusReads, 0)
+  assert.equal(navigationCallbacks, 0)
+  const activationSource = readFileSync(
+    new URL('../src/pages/activation/index.ux', import.meta.url),
+    'utf8'
+  )
+  assert.match(activationSource, /onDestroy\s*\([\s\S]*?activationFlow\.cancel\s*\(/)
+})

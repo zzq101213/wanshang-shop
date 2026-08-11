@@ -7,13 +7,16 @@ import {
   createDeviceIdentityService,
   createStaticDeviceIdProvider
 } from '../src/common/license/deviceIdentityService.js'
-import { resolveLicenseDestination } from '../src/common/license/licenseGate.js'
+import { LICENSE_DESTINATIONS, resolveLicenseDestination } from '../src/common/license/licenseGate.js'
 import { createLicenseManager } from '../src/common/license/licenseManager.js'
+import { createLicenseStorage } from '../src/common/license/licenseStorage.js'
+import { runAsyncOperation } from '../src/common/license/asyncOperation.js'
 import {
   generateActivationCode,
   generateDeviceCode
 } from '../src/common/license/seedLicenseBackend.js'
 import { createMemoryStorageAdapter } from '../src/common/services/saveService.js'
+import { ROUTES } from '../src/constants/routes.js'
 
 const RAW_DEVICE_ID = 'BAND10PRO-COMMERCIAL-CHAOS-2026'
 const DEVICE_CODE_RESULT = generateDeviceCode(RAW_DEVICE_ID)
@@ -78,13 +81,18 @@ function instantiateDiagnosticPage(deviceIdProvider, storageAdapter = createMemo
   assert.ok(scriptMatch, 'device diagnostic page must contain a script block')
 
   const executable = scriptMatch[1]
-    .replace(/import\s+\{[\s\S]*?\}\s+from\s+['"][^'"]+['"]\s*/g, '')
+    .replace(/import\s+(?:\{[\s\S]*?\}|[^\n]+)\s+from\s+['"][^'"]+['"]\s*/g, '')
     .replace(/export\s+default\s+/, 'globalThis.__pageDefinition = ')
 
   const context = {
     createDeviceIdentityService,
     createStaticDeviceIdProvider,
     createLicenseManager,
+    runAsyncOperation,
+    resolveLicenseDestination,
+    LICENSE_DESTINATIONS,
+    ROUTES,
+    router: { replace() {} },
     createVelaDeviceIdProvider: () => deviceIdProvider,
     createVelaStorageAdapter: () => storageAdapter,
     console: {
@@ -268,6 +276,67 @@ test('activation success requires a storage read-back re-verification before HOM
   )
 })
 
+test('read-back mismatch, corruption and wrong device all fail closed', async () => {
+  const transforms = [
+    (raw) => JSON.stringify({
+      ...JSON.parse(raw),
+      activationCode: '2346-789A-BCDE'
+    }),
+    () => '{broken',
+    (raw) => JSON.stringify({
+      ...JSON.parse(raw),
+      deviceCode: 'WS-2346-789A'
+    })
+  ]
+
+  for (const transform of transforms) {
+    let stored = ''
+    const adapter = {
+      async get() {
+        return stored ? transform(stored) : ''
+      },
+      async set(_key, value) {
+        stored = value
+      },
+      async delete() {
+        stored = ''
+      }
+    }
+    const manager = createManager(adapter)
+    const result = await manager.activate(ACTIVATION_CODE)
+    assert.equal(result.ok, false)
+    const status = await manager.getLicenseStatus()
+    assert.equal(status.activated, false)
+    assert.equal(resolveLicenseDestination(status), 'ACTIVATION')
+  }
+})
+
+test('device, storage and activation operations have bounded timeout failures', async () => {
+  const never = new Promise(() => {})
+  const manager = createLicenseManager({
+    deviceIdentityService: { getDeviceCode: () => never },
+    storageAdapter: createMemoryStorageAdapter(),
+    operationTimeoutMs: 20
+  })
+  const deviceStatus = await manager.getLicenseStatus()
+  assert.equal(deviceStatus.ok, false)
+  assert.equal(deviceStatus.code, 'DEVICE_ID_TIMEOUT')
+
+  const readTimeout = await createLicenseStorage({
+    get: () => never,
+    async set() {},
+    async delete() {}
+  }, { timeoutMs: 20 }).load()
+  assert.equal(readTimeout.code, 'LICENSE_STORAGE_READ_TIMEOUT')
+
+  const writeTimeout = await createLicenseStorage({
+    async get() { return '' },
+    set: () => never,
+    async delete() {}
+  }, { timeoutMs: 20 }).save({ schemaVersion: 1 })
+  assert.equal(writeTimeout.code, 'LICENSE_STORAGE_WRITE_TIMEOUT')
+})
+
 test('twenty sequential retries cover success, failure, timeout, success-to-failure, and failure-to-success', async () => {
   const outcomes = [
     'success', 'failure', 'timeout', 'success', 'failure',
@@ -358,6 +427,7 @@ test('an unresolved device request times out and releases Retry instead of soft-
       return never.promise
     }
   })
+  page.deviceRequestTimeoutMs = 20
 
   void page.retry()
   await new Promise((resolve) => setTimeout(resolve, 40))

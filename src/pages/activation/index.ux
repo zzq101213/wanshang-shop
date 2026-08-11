@@ -2,7 +2,7 @@
   <div class="page">
     <div class="viewport">
     <text class="title">游戏激活</text>
-    <text class="dev-label">COMMERCIAL DEV ONLY</text>
+    <text class="dev-label" if="{{commercialDevLabel}}">{{commercialDevLabel}}</text>
     <text class="hint">请将设备码提供给卖家获取激活码</text>
 
     <div class="device-card">
@@ -68,6 +68,7 @@
 <script>
 import router from '@system.router'
 import { createActivationFlow } from '../../common/license/activationFlow.js'
+import { COMMERCIAL_DEV_LABEL } from '../../common/config/activeCommercialMode.js'
 import { ROUTES } from '../../constants/routes.js'
 
 function formatPartialCode(compact) {
@@ -79,6 +80,7 @@ function formatPartialCode(compact) {
 export default {
   private: {
     initialized: false,
+    commercialDevLabel: COMMERCIAL_DEV_LABEL,
     loadingDevice: false,
     deviceReady: false,
     deviceCode: '--',
@@ -90,25 +92,38 @@ export default {
     activating: false,
     navigationLocked: false,
     navigationTimer: null,
-    activationFlow: null
+    activationFlow: null,
+    sessionGeneration: 0,
+    destroyed: false
   },
 
   onShow() {
+    this.destroyed = false
     if (this.initialized) return
     this.initialized = true
+    const sessionGeneration = ++this.sessionGeneration
     this.activationFlow = createActivationFlow({
       licenseManager: this.$app.$def.licenseManager,
-      onActivated: () => this.handleActivated()
+      onActivated: (status) => this.handleActivated(status, sessionGeneration)
     })
-    return this.loadLicenseStatus()
+    return this.loadLicenseStatus(sessionGeneration)
   },
 
   onDestroy() {
+    this.destroyed = true
+    this.sessionGeneration += 1
+    if (this.activationFlow && typeof this.activationFlow.cancel === 'function') {
+      this.activationFlow.cancel()
+    }
     if (this.navigationTimer) clearTimeout(this.navigationTimer)
     this.navigationTimer = null
   },
 
-  async loadLicenseStatus() {
+  isSessionCurrent(generation) {
+    return !this.destroyed && generation === this.sessionGeneration
+  },
+
+  async loadLicenseStatus(generation = this.sessionGeneration) {
     if (this.loadingDevice || this.activating || this.navigationLocked) return
     this.loadingDevice = true
     this.deviceReady = false
@@ -117,6 +132,7 @@ export default {
     this.statusClass = 'pending'
 
     const status = await this.$app.$def.licenseManager.getLicenseStatus()
+    if (!this.isSessionCurrent(generation)) return
     this.loadingDevice = false
     if (status && status.activated === true && status.ok === true) {
       this.deviceCode = status.deviceCode
@@ -166,11 +182,13 @@ export default {
       return
     }
 
+    const generation = this.sessionGeneration
     this.activating = true
     this.activateLabel = '激活中…'
     this.statusMessage = '正在验证'
     this.statusClass = 'pending'
     const result = await this.activationFlow.activate(this.compactCode)
+    if (!this.isSessionCurrent(generation)) return
     this.activating = false
     if (result.ok) return
     this.activateLabel = '激活'
@@ -180,12 +198,16 @@ export default {
   showActivationError(code) {
     if (
       code === 'LICENSE_STORAGE_WRITE_FAILED' ||
+      code === 'LICENSE_STORAGE_WRITE_TIMEOUT' ||
       code === 'LICENSE_STORAGE_READ_FAILED' ||
+      code === 'LICENSE_STORAGE_READ_TIMEOUT' ||
       code === 'INVALID_LICENSE_STORAGE' ||
       code === 'LICENSE_PERSISTENCE_VERIFICATION_FAILED'
     ) {
       this.statusMessage = '保存激活信息失败'
-    } else if (code === 'DEVICE_ID_UNAVAILABLE') {
+    } else if (code === 'ACTIVATION_TIMEOUT') {
+      this.statusMessage = '激活请求超时，请重试'
+    } else if (code === 'DEVICE_ID_UNAVAILABLE' || code === 'DEVICE_ID_TIMEOUT') {
       this.statusMessage = '设备码读取失败'
     } else {
       this.statusMessage = '激活码错误'
@@ -193,13 +215,14 @@ export default {
     this.statusClass = 'failed'
   },
 
-  handleActivated() {
-    if (this.navigationLocked) return
+  handleActivated(_status, generation = this.sessionGeneration) {
+    if (!this.isSessionCurrent(generation) || this.navigationLocked) return
     this.navigationLocked = true
     this.statusMessage = '激活成功'
     this.statusClass = 'ready'
     this.activateLabel = '已激活'
     this.navigationTimer = setTimeout(() => {
+      if (!this.isSessionCurrent(generation)) return
       router.replace({ uri: ROUTES.HOME })
     }, 600)
   }

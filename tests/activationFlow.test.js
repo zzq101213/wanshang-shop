@@ -146,3 +146,27 @@ test('double activation click shares no second request and cannot navigate twice
   assert.equal(statusCalls, 1)
   assert.equal(completed, 1)
 })
+
+test('activation timeout fails closed and never calls the success callback', async () => {
+  let activatedCallbacks = 0
+  const flow = createActivationFlow({
+    licenseManager: {
+      activate() {
+        return new Promise(() => {})
+      },
+      async getLicenseStatus() {
+        return { ok: true, activated: true, deviceCode: 'WS-2346-789A' }
+      }
+    },
+    timeoutMs: 20,
+    onActivated() {
+      activatedCallbacks += 1
+    }
+  })
+
+  const result = await flow.activate(getCodes().activationCode)
+  assert.equal(result.ok, false)
+  assert.equal(result.code, 'ACTIVATION_TIMEOUT')
+  assert.equal(activatedCallbacks, 0)
+  assert.equal(flow.isActivating(), false)
+})

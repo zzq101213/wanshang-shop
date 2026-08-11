@@ -28,6 +28,7 @@
 
 <script>
 import { createDeviceIdentityService, createStaticDeviceIdProvider } from '../../common/license/deviceIdentityService.js'
+import { runAsyncOperation } from '../../common/license/asyncOperation.js'
 import { createLicenseManager } from '../../common/license/licenseManager.js'
 import { LICENSE_DESTINATIONS, resolveLicenseDestination } from '../../common/license/licenseGate.js'
 import { createVelaDeviceIdProvider } from '../../common/license/velaDeviceIdProvider.js'
@@ -61,10 +62,14 @@ export default {
     showPrimaryAction: false,
     primaryActionLabel: '',
     primaryActionMode: 'NONE',
-    primaryActionClass: 'retry-button'
+    primaryActionClass: 'retry-button',
+    requestGeneration: 0,
+    deviceRequestTimeoutMs: 5000,
+    destroyed: false
   },
 
   onShow() {
+    this.destroyed = false
     if (this.initialGateStarted) return
     this.initialGateStarted = true
     return this.startGate()
@@ -72,7 +77,18 @@ export default {
 
   async startGate() {
     await this.$app.$def.whenReady()
+    if (this.destroyed) return
     await this.retry()
+  },
+
+  onDestroy() {
+    this.destroyed = true
+    this.requestGeneration += 1
+    this.loading = false
+  },
+
+  isRequestCurrent(generation) {
+    return !this.destroyed && generation === this.requestGeneration
   },
 
   setDeviceFailure(code) {
@@ -93,7 +109,8 @@ export default {
   },
 
   async retry() {
-    if (this.loading) return
+    if (this.loading || this.destroyed || this.navigationLocked) return
+    const requestGeneration = ++this.requestGeneration
     this.loading = true
     this.deviceApiStatus = '检查中'
     this.deviceStatusClass = 'pending'
@@ -110,21 +127,30 @@ export default {
     this.primaryActionLabel = ''
     this.primaryActionMode = 'NONE'
 
-    let response
-    try {
-      response = await deviceIdProvider.getDeviceId()
-    } catch (error) {
+    const rawRequest = await runAsyncOperation(
+      () => deviceIdProvider.getDeviceId(),
+      this.deviceRequestTimeoutMs
+    )
+    if (!this.isRequestCurrent(requestGeneration)) return
+    if (rawRequest.timedOut) {
+      this.setDeviceFailure('DEVICE_ID_TIMEOUT')
+      this.loading = false
+      return
+    }
+    if (!rawRequest.ok) {
       this.setDeviceFailure('DEVICE_ID_UNAVAILABLE')
       this.loading = false
       return
     }
 
+    const response = rawRequest.value
     const rawDeviceId = readRawDeviceId(response)
     this.rawDeviceIdLength = rawDeviceId.length
     const identityService = createDeviceIdentityService(
       createStaticDeviceIdProvider(rawDeviceId)
     )
     const deviceResult = await identityService.getDeviceCode()
+    if (!this.isRequestCurrent(requestGeneration)) return
     if (!deviceResult.ok) {
       this.setDeviceFailure(deviceResult.code)
       this.loading = false
@@ -138,9 +164,11 @@ export default {
 
     const licenseManager = createLicenseManager({
       deviceIdentityService: identityService,
-      storageAdapter: createVelaStorageAdapter()
+      storageAdapter: createVelaStorageAdapter(),
+      operationTimeoutMs: this.deviceRequestTimeoutMs
     })
     const licenseResult = await licenseManager.getLicenseStatus()
+    if (!this.isRequestCurrent(requestGeneration)) return
     const destination = resolveLicenseDestination(licenseResult)
     this.licenseActivated = destination === LICENSE_DESTINATIONS.HOME
     this.licenseStatus = this.licenseActivated ? 'ACTIVATED' : 'NOT ACTIVATED'
@@ -169,14 +197,17 @@ export default {
 
   continueVerification() {
     if (!this.deviceReady || this.loading || this.navigationLocked) return
-    this.navigationLocked = true
-    router.replace({ uri: ROUTES.ACTIVATION })
+    this.navigate(ROUTES.ACTIVATION)
   },
 
   navigateHome() {
+    this.navigate(ROUTES.HOME)
+  },
+
+  navigate(uri) {
     if (this.navigationLocked) return
     this.navigationLocked = true
-    router.replace({ uri: ROUTES.HOME })
+    router.replace({ uri })
   }
 }
 </script>

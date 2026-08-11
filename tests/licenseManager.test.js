@@ -5,6 +5,7 @@ import { SAVE_KEYS } from '../src/constants/saveKeys.js'
 import { createDeviceIdentityService, createStaticDeviceIdProvider } from '../src/common/license/deviceIdentityService.js'
 import { resolveLicenseDestination } from '../src/common/license/licenseGate.js'
 import { createLicenseManager } from '../src/common/license/licenseManager.js'
+import { createDevLicenseManager } from '../src/common/license/devLicenseManager.js'
 import { LICENSE_STORAGE_KEY } from '../src/common/license/licenseStorage.js'
 import { generateActivationCode, generateDeviceCode } from '../src/common/license/seedLicenseBackend.js'
 import { createMemoryStorageAdapter, createSaveService } from '../src/common/services/saveService.js'
@@ -14,10 +15,12 @@ const RAW_DEVICE_B = 'BAND10PRO-DEVICE-B-2026'
 
 function createManager(rawDeviceId, adapter, options = {}) {
   const identity = createDeviceIdentityService(createStaticDeviceIdProvider(rawDeviceId))
-  return createLicenseManager({
+  const factory = options.allowDevReset === true
+    ? createDevLicenseManager
+    : createLicenseManager
+  return factory({
     deviceIdentityService: identity,
-    storageAdapter: adapter,
-    allowDevReset: options.allowDevReset === true
+    storageAdapter: adapter
   })
 }
 
@@ -126,7 +129,7 @@ test('development reset is disabled by default and explicit when enabled', async
   const saveService = createSaveService(adapter)
   await saveService.saveGame({ coins: 88, day: 7 })
   const manager = createManager(RAW_DEVICE_A, adapter)
-  assert.equal((await manager.clearActivationForDev()).code, 'LICENSE_RESET_DISABLED')
+  assert.equal(manager.clearActivationForDev, undefined)
   const devManager = createManager(RAW_DEVICE_A, adapter, { allowDevReset: true })
   assert.equal((await devManager.activate(getActivationCode(RAW_DEVICE_A))).ok, true)
   assert.equal((await devManager.clearActivationForDev()).ok, true)

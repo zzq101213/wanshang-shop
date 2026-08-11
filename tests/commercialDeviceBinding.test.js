@@ -51,8 +51,9 @@ test('commercial diagnostic keeps retry separate from activation continuation', 
   assert.match(source, /primaryActionLabel = '继续验证'/)
   assert.match(source, /handlePrimaryAction/)
   assert.match(source, /ROUTES\.ACTIVATION/)
-  assert.match(source, /router\.replace\(\{ uri: ROUTES\.ACTIVATION \}\)/)
-  assert.match(source, /router\.replace\(\{ uri: ROUTES\.HOME \}\)/)
+  assert.match(source, /this\.navigate\(ROUTES\.ACTIVATION\)/)
+  assert.match(source, /this\.navigate\(ROUTES\.HOME\)/)
+  assert.equal((source.match(/router\.replace\s*\(/g) || []).length, 1)
   assert.match(source, /resolveLicenseDestination\(licenseResult\)/)
   assert.doesNotMatch(source, /\{\{rawDeviceId\}\}/)
   assert.doesNotMatch(source, /Math\.random/)
@@ -64,7 +65,12 @@ test('activation page uses licenseManager only and keeps the commercial dev labe
     'utf8'
   )
   assert.match(source, /游戏激活/)
-  assert.match(source, /COMMERCIAL DEV ONLY/)
+  assert.match(source, /commercialDevLabel/)
+  const modeSource = readFileSync(
+    new URL('../src/common/config/activeCommercialMode.js', import.meta.url),
+    'utf8'
+  )
+  assert.match(modeSource, /COMMERCIAL DEV ONLY/)
   assert.match(source, /\$app\.\$def\.licenseManager/)
   assert.match(source, /createActivationFlow/)
   assert.match(source, /router\.replace\(\{ uri: ROUTES\.HOME \}\)/)
@@ -81,8 +87,14 @@ test('activation page uses licenseManager only and keeps the commercial dev labe
 
 test('commercial app exposes only an explicit dev reset and does not change game save schema', () => {
   const appSource = readFileSync(new URL('../src/app.ux', import.meta.url), 'utf8')
+  const activeManagerSource = readFileSync(
+    new URL('../src/common/license/activeLicenseManager.js', import.meta.url),
+    'utf8'
+  )
   const saveKeysSource = readFileSync(new URL('../src/constants/saveKeys.js', import.meta.url), 'utf8')
-  assert.match(appSource, /allowDevReset:\s*true/)
+  assert.match(appSource, /createActiveLicenseManager/)
+  assert.match(activeManagerSource, /createDevLicenseManager/)
+  assert.doesNotMatch(appSource, /allowDevReset:\s*true/)
   assert.match(appSource, /licenseManager/)
   assert.doesNotMatch(saveKeysSource, /license/i)
 })
