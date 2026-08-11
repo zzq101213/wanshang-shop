@@ -5,11 +5,21 @@ import { fileURLToPath } from 'node:url'
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const appBundlePath = resolve(projectRoot, 'build', 'app.js')
 const homeBundlePath = resolve(projectRoot, 'build', 'pages', 'home', 'index.js')
+const diagnosticBundlePath = resolve(projectRoot, 'build', 'pages', 'device-diagnostic', 'index.js')
+const activationBundlePath = resolve(projectRoot, 'build', 'pages', 'activation', 'index.js')
 
-await Promise.all([access(appBundlePath), access(homeBundlePath)])
+await Promise.all([
+  access(appBundlePath),
+  access(homeBundlePath),
+  access(diagnosticBundlePath),
+  access(activationBundlePath)
+])
 
 const storage = new Map()
 let storageReadFailure = false
+let storageWriteFailureKey = ''
+let deviceIdAvailable = true
+const routerActions = []
 const systemModules = {
   '@app-module/system.storage': {
     get(options) {
@@ -21,6 +31,10 @@ const systemModules = {
       options.success(value)
     },
     set(options) {
+      if (storageWriteFailureKey === options.key) {
+        options.fail('forced startup write failure', 2)
+        return
+      }
       storage.set(options.key, options.value)
       options.success()
     },
@@ -32,8 +46,18 @@ const systemModules = {
   '@app-module/system.vibrator': {
     vibrate() {}
   },
+  '@app-module/system.device': {
+    getDeviceId(options) {
+      if (!deviceIdAvailable) {
+        options.fail('forced device failure', 3)
+        return
+      }
+      options.success({ deviceId: 'STARTUP-BUNDLE-DEVICE-2026' })
+    }
+  },
   '@app-module/system.router': {
-    push() {}
+    push(options) { routerActions.push({ method: 'push', uri: options.uri }) },
+    replace(options) { routerActions.push({ method: 'replace', uri: options.uri }) }
   }
 }
 
@@ -55,6 +79,21 @@ const loadBundle = async (path, label) => {
     if (componentExports.default) return componentExports.default
   }
   throw new Error(`${label} bundle did not export a component`)
+}
+
+const expect = (condition, message) => {
+  if (!condition) throw new Error(message)
+}
+
+const createReadyApp = async (label) => {
+  storageReadFailure = false
+  storageWriteFailureKey = ''
+  deviceIdAvailable = true
+  const app = await loadBundle(appBundlePath, `commercial-app-${label}`)
+  app.onCreate.call(app)
+  const boot = await app.whenReady.call(app)
+  expect(boot && boot.ok === true, `${label}: game boot failed`)
+  return app
 }
 
 try {
@@ -91,7 +130,104 @@ try {
     if (!home.primaryLabel) throw new Error(`${scenario.label}: home page did not initialize`)
   }
 
-  console.log(`STARTUP_BUNDLE_OK scenarios=${scenarios.map((item) => item.label).join(',')}`)
+  storage.clear()
+  routerActions.length = 0
+  const inactiveApp = await createReadyApp('inactive')
+  const inactiveDiagnostic = await loadBundle(diagnosticBundlePath, 'diagnostic-inactive')
+  inactiveDiagnostic.$app = { $def: inactiveApp }
+  await inactiveDiagnostic.onShow.call(inactiveDiagnostic)
+  expect(inactiveDiagnostic.deviceCode === 'WS-4CPM-G9YE', 'inactive: device code missing')
+  expect(inactiveDiagnostic.showContinueButton === true, 'inactive: continue action missing')
+  expect(routerActions.length === 0, 'inactive: gate bypassed to another page')
+  inactiveDiagnostic.continueVerification.call(inactiveDiagnostic)
+  expect(
+    routerActions.length === 1 &&
+      routerActions[0].method === 'replace' &&
+      routerActions[0].uri === '/pages/activation',
+    'inactive: continue did not replace diagnostic with activation'
+  )
+
+  storage.clear()
+  routerActions.length = 0
+  const activeApp = await createReadyApp('active')
+  const activated = await activeApp.licenseManager.activate('AT7N-G8ED-VXZ8')
+  expect(activated.ok === true, 'active: fixture activation failed')
+  const activeDiagnostic = await loadBundle(diagnosticBundlePath, 'diagnostic-active')
+  activeDiagnostic.$app = { $def: activeApp }
+  await activeDiagnostic.onShow.call(activeDiagnostic)
+  expect(
+    routerActions.length === 1 && routerActions[0].uri === '/pages/home',
+    'active: cold start did not replace gate with home'
+  )
+
+  storage.clear()
+  routerActions.length = 0
+  const activationApp = await createReadyApp('activation')
+  const activationPage = await loadBundle(activationBundlePath, 'activation-page')
+  activationPage.$app = { $def: activationApp }
+  await activationPage.onShow.call(activationPage)
+  expect(activationPage.deviceCode === 'WS-4CPM-G9YE', 'activation: device code missing')
+  await activationPage.activateLicense.call(activationPage)
+  expect(activationPage.statusMessage === '请输入激活码', 'activation: empty code was not rejected')
+  activationPage.compactCode = 'AAAA-AAAA-AAAA'
+  await activationPage.activateLicense.call(activationPage)
+  expect(activationPage.statusMessage === '激活码错误', 'activation: wrong code was not rejected')
+  expect(routerActions.length === 0, 'activation: wrong code navigated home')
+  activationPage.compactCode = 'AT7NG8EDVXZ8'
+  await activationPage.activateLicense.call(activationPage)
+  await new Promise((resolve) => setTimeout(resolve, 650))
+  expect(
+    routerActions.length === 1 && routerActions[0].uri === '/pages/home',
+    'activation: valid persisted code did not navigate home once'
+  )
+
+  const savedGame = JSON.stringify({ marker: 'game-save-kept' })
+  storage.set('wrist_shop_game_state', savedGame)
+  storage.delete('wrist_shop_game_state')
+  expect(await activationApp.licenseManager.isActivated(), 'isolation: game clear removed license')
+  storage.set('wrist_shop_game_state', savedGame)
+  expect((await activationApp.licenseManager.clearActivationForDev()).ok, 'isolation: dev reset failed')
+  expect(storage.get('wrist_shop_game_state') === savedGame, 'isolation: license clear removed game save')
+
+  storage.clear()
+  storage.set('wrist_shop_license_v1', '{broken')
+  routerActions.length = 0
+  const corruptApp = await createReadyApp('corrupt-license')
+  const corruptDiagnostic = await loadBundle(diagnosticBundlePath, 'diagnostic-corrupt')
+  corruptDiagnostic.$app = { $def: corruptApp }
+  await corruptDiagnostic.onShow.call(corruptDiagnostic)
+  expect(corruptDiagnostic.showContinueButton === true, 'corrupt license: no recovery action')
+  expect(routerActions.length === 0, 'corrupt license: gate failed open')
+
+  storage.clear()
+  routerActions.length = 0
+  const writeFailApp = await createReadyApp('write-failure')
+  storageWriteFailureKey = 'wrist_shop_license_v1'
+  const writeFailPage = await loadBundle(activationBundlePath, 'activation-write-failure')
+  writeFailPage.$app = { $def: writeFailApp }
+  await writeFailPage.onShow.call(writeFailPage)
+  writeFailPage.compactCode = 'AT7NG8EDVXZ8'
+  await writeFailPage.activateLicense.call(writeFailPage)
+  expect(writeFailPage.statusMessage === '保存激活信息失败', 'write failure: wrong status')
+  expect(routerActions.length === 0, 'write failure: navigated home')
+  storageWriteFailureKey = ''
+
+  storage.clear()
+  routerActions.length = 0
+  const unavailableApp = await createReadyApp('device-unavailable')
+  deviceIdAvailable = false
+  const unavailableDiagnostic = await loadBundle(diagnosticBundlePath, 'diagnostic-unavailable')
+  unavailableDiagnostic.$app = { $def: unavailableApp }
+  await unavailableDiagnostic.onShow.call(unavailableDiagnostic)
+  expect(unavailableDiagnostic.showRetryButton === true, 'device unavailable: retry missing')
+  expect(routerActions.length === 0, 'device unavailable: gate failed open')
+  deviceIdAvailable = true
+
+  console.log(
+    `STARTUP_BUNDLE_OK scenarios=${scenarios.map((item) => item.label).join(',')},` +
+    'license-inactive,license-active,activation,save-license-isolation,corrupt-license,' +
+    'license-write-failure,device-unavailable'
+  )
 } catch (error) {
   console.error(`STARTUP_BUNDLE_FAILED ${error.name}: ${error.message}`)
   process.exitCode = 1

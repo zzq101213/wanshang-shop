@@ -1,0 +1,379 @@
+<template>
+  <div class="page">
+    <div class="viewport">
+    <text class="title">游戏激活</text>
+    <text class="dev-label">COMMERCIAL DEV ONLY</text>
+    <text class="hint">请将设备码提供给卖家获取激活码</text>
+
+    <div class="device-card">
+      <text class="device-label">设备码</text>
+      <text class="device-code">{{deviceCode}}</text>
+    </div>
+
+    <text class="code-display">{{codeDisplay}}</text>
+
+    <div class="keypad" if="{{deviceReady}}">
+      <div class="key-row">
+        <input class="key" type="button" value="2" onclick="appendSymbol('2')" />
+        <input class="key" type="button" value="3" onclick="appendSymbol('3')" />
+        <input class="key" type="button" value="4" onclick="appendSymbol('4')" />
+        <input class="key" type="button" value="6" onclick="appendSymbol('6')" />
+        <input class="key" type="button" value="7" onclick="appendSymbol('7')" />
+        <input class="key" type="button" value="8" onclick="appendSymbol('8')" />
+      </div>
+      <div class="key-row">
+        <input class="key" type="button" value="9" onclick="appendSymbol('9')" />
+        <input class="key" type="button" value="A" onclick="appendSymbol('A')" />
+        <input class="key" type="button" value="B" onclick="appendSymbol('B')" />
+        <input class="key" type="button" value="C" onclick="appendSymbol('C')" />
+        <input class="key" type="button" value="D" onclick="appendSymbol('D')" />
+        <input class="key" type="button" value="E" onclick="appendSymbol('E')" />
+      </div>
+      <div class="key-row">
+        <input class="key" type="button" value="F" onclick="appendSymbol('F')" />
+        <input class="key" type="button" value="G" onclick="appendSymbol('G')" />
+        <input class="key" type="button" value="H" onclick="appendSymbol('H')" />
+        <input class="key" type="button" value="J" onclick="appendSymbol('J')" />
+        <input class="key" type="button" value="K" onclick="appendSymbol('K')" />
+        <input class="key" type="button" value="M" onclick="appendSymbol('M')" />
+      </div>
+      <div class="key-row">
+        <input class="key" type="button" value="N" onclick="appendSymbol('N')" />
+        <input class="key" type="button" value="P" onclick="appendSymbol('P')" />
+        <input class="key" type="button" value="Q" onclick="appendSymbol('Q')" />
+        <input class="key" type="button" value="R" onclick="appendSymbol('R')" />
+        <input class="key" type="button" value="T" onclick="appendSymbol('T')" />
+        <input class="key" type="button" value="U" onclick="appendSymbol('U')" />
+      </div>
+      <div class="key-row">
+        <input class="key" type="button" value="V" onclick="appendSymbol('V')" />
+        <input class="key" type="button" value="W" onclick="appendSymbol('W')" />
+        <input class="key" type="button" value="X" onclick="appendSymbol('X')" />
+        <input class="key" type="button" value="Y" onclick="appendSymbol('Y')" />
+        <input class="key" type="button" value="Z" onclick="appendSymbol('Z')" />
+        <input class="key delete-key" type="button" value="删" onclick="removeSymbol" />
+      </div>
+    </div>
+
+    <div class="bottom-row" if="{{deviceReady}}">
+      <input class="clear-button" type="button" value="清空" onclick="clearInput" />
+      <input class="activate-button" type="button" value="{{activateLabel}}" onclick="activateLicense" />
+    </div>
+    <input class="retry-device" if="{{!deviceReady}}" type="button" value="重试设备码" onclick="loadLicenseStatus" />
+    <text class="status {{statusClass}}">{{statusMessage}}</text>
+    </div>
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+import { createActivationFlow } from '../../common/license/activationFlow.js'
+import { ROUTES } from '../../constants/routes.js'
+
+function formatPartialCode(compact) {
+  let padded = compact
+  while (padded.length < 12) padded += '_'
+  return padded.slice(0, 4) + '-' + padded.slice(4, 8) + '-' + padded.slice(8, 12)
+}
+
+export default {
+  private: {
+    initialized: false,
+    loadingDevice: false,
+    deviceReady: false,
+    deviceCode: '--',
+    compactCode: '',
+    codeDisplay: '____-____-____',
+    activateLabel: '激活',
+    statusMessage: '读取设备码中',
+    statusClass: 'pending',
+    activating: false,
+    navigationLocked: false,
+    navigationTimer: null,
+    activationFlow: null
+  },
+
+  onShow() {
+    if (this.initialized) return
+    this.initialized = true
+    this.activationFlow = createActivationFlow({
+      licenseManager: this.$app.$def.licenseManager,
+      onActivated: () => this.handleActivated()
+    })
+    return this.loadLicenseStatus()
+  },
+
+  onDestroy() {
+    if (this.navigationTimer) clearTimeout(this.navigationTimer)
+    this.navigationTimer = null
+  },
+
+  async loadLicenseStatus() {
+    if (this.loadingDevice || this.activating || this.navigationLocked) return
+    this.loadingDevice = true
+    this.deviceReady = false
+    this.deviceCode = '--'
+    this.statusMessage = '读取设备码中'
+    this.statusClass = 'pending'
+
+    const status = await this.$app.$def.licenseManager.getLicenseStatus()
+    this.loadingDevice = false
+    if (status && status.activated === true && status.ok === true) {
+      this.deviceCode = status.deviceCode
+      this.deviceReady = true
+      this.handleActivated()
+      return
+    }
+    if (!status || !status.deviceCode) {
+      this.statusMessage = '设备码读取失败'
+      this.statusClass = 'failed'
+      return
+    }
+
+    this.deviceCode = status.deviceCode
+    this.deviceReady = true
+    this.statusMessage = '请输入激活码'
+    this.statusClass = 'ready'
+  },
+
+  appendSymbol(symbol) {
+    if (!this.deviceReady || this.activating || this.compactCode.length >= 12) return
+    this.compactCode += symbol
+    this.codeDisplay = formatPartialCode(this.compactCode)
+    this.statusMessage = '请输入激活码'
+    this.statusClass = 'ready'
+  },
+
+  removeSymbol() {
+    if (this.activating || !this.compactCode) return
+    this.compactCode = this.compactCode.slice(0, -1)
+    this.codeDisplay = formatPartialCode(this.compactCode)
+  },
+
+  clearInput() {
+    if (this.activating) return
+    this.compactCode = ''
+    this.codeDisplay = formatPartialCode('')
+    this.statusMessage = '请输入激活码'
+    this.statusClass = 'ready'
+  },
+
+  async activateLicense() {
+    if (!this.deviceReady || this.activating || this.navigationLocked) return
+    if (!this.compactCode) {
+      this.statusMessage = '请输入激活码'
+      this.statusClass = 'failed'
+      return
+    }
+
+    this.activating = true
+    this.activateLabel = '激活中…'
+    this.statusMessage = '正在验证'
+    this.statusClass = 'pending'
+    const result = await this.activationFlow.activate(this.compactCode)
+    this.activating = false
+    if (result.ok) return
+    this.activateLabel = '激活'
+    this.showActivationError(result.code)
+  },
+
+  showActivationError(code) {
+    if (
+      code === 'LICENSE_STORAGE_WRITE_FAILED' ||
+      code === 'LICENSE_STORAGE_READ_FAILED' ||
+      code === 'INVALID_LICENSE_STORAGE' ||
+      code === 'LICENSE_PERSISTENCE_VERIFICATION_FAILED'
+    ) {
+      this.statusMessage = '保存激活信息失败'
+    } else if (code === 'DEVICE_ID_UNAVAILABLE') {
+      this.statusMessage = '设备码读取失败'
+    } else {
+      this.statusMessage = '激活码错误'
+    }
+    this.statusClass = 'failed'
+  },
+
+  handleActivated() {
+    if (this.navigationLocked) return
+    this.navigationLocked = true
+    this.statusMessage = '激活成功'
+    this.statusClass = 'ready'
+    this.activateLabel = '已激活'
+    this.navigationTimer = setTimeout(() => {
+      router.replace({ uri: ROUTES.HOME })
+    }, 600)
+  }
+}
+</script>
+
+<style>
+.page {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 336px;
+  height: 480px;
+  background-color: #fff7ec;
+}
+
+.viewport {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 336px;
+  height: 480px;
+  padding-top: 8px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fff7ec;
+}
+
+.title {
+  width: 312px;
+  height: 32px;
+  color: #5b4636;
+  font-size: 25px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.dev-label {
+  width: 312px;
+  height: 15px;
+  color: #b8783d;
+  font-size: 10px;
+  text-align: center;
+}
+
+.hint {
+  width: 312px;
+  height: 24px;
+  color: #8a7462;
+  font-size: 12px;
+  text-align: center;
+}
+
+.device-card {
+  width: 304px;
+  height: 48px;
+  border-width: 1px;
+  border-color: #efd6ac;
+  border-radius: 14px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fffdf8;
+}
+
+.device-label {
+  width: 286px;
+  height: 18px;
+  color: #8a7462;
+  font-size: 12px;
+  text-align: center;
+}
+
+.device-code {
+  width: 286px;
+  height: 27px;
+  color: #397d75;
+  font-size: 20px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.code-display {
+  width: 304px;
+  height: 38px;
+  margin-top: 4px;
+  border-width: 2px;
+  border-color: #f0b15e;
+  border-radius: 13px;
+  color: #5b4636;
+  font-size: 21px;
+  font-weight: bold;
+  text-align: center;
+  background-color: #fff9e8;
+}
+
+.keypad {
+  width: 312px;
+  height: 190px;
+  margin-top: 3px;
+  flex-direction: column;
+  align-items: center;
+}
+
+.key-row {
+  width: 312px;
+  height: 38px;
+  flex-direction: row;
+  justify-content: center;
+}
+
+.key {
+  width: 48px;
+  height: 36px;
+  margin-left: 2px;
+  margin-right: 2px;
+  border-radius: 9px;
+  color: #ffffff;
+  font-size: 15px;
+  background-color: #67c7c0;
+}
+
+.delete-key {
+  background-color: #b8783d;
+}
+
+.bottom-row {
+  width: 304px;
+  height: 43px;
+  margin-top: 2px;
+  flex-direction: row;
+  justify-content: center;
+}
+
+.clear-button, .activate-button, .retry-device {
+  height: 41px;
+  border-radius: 18px;
+  color: #ffffff;
+  font-size: 17px;
+}
+
+.clear-button {
+  width: 92px;
+  margin-right: 6px;
+  background-color: #b8783d;
+}
+
+.activate-button {
+  width: 204px;
+  background-color: #ffa94d;
+}
+
+.retry-device {
+  width: 300px;
+  margin-top: 194px;
+  background-color: #67c7c0;
+}
+
+.status {
+  width: 304px;
+  height: 29px;
+  margin-top: 3px;
+  font-size: 14px;
+  text-align: center;
+}
+
+.pending {
+  color: #b8783d;
+}
+
+.ready {
+  color: #397d75;
+}
+
+.failed {
+  color: #a54532;
+}
+</style>

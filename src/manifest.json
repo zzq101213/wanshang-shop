@@ -38,6 +38,9 @@
       "pages/device-diagnostic": {
         "component": "index"
       },
+      "pages/activation": {
+        "component": "index"
+      },
       "pages/home": {
         "component": "index"
       },

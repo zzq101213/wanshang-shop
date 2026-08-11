@@ -1,5 +1,6 @@
 <template>
   <div class="page">
+    <div class="viewport">
     <text class="title">设备诊断</text>
     <text class="dev-label">COMMERCIAL DEV ONLY</text>
 
@@ -15,17 +16,24 @@
 
       <text class="raw-length">raw device ID length: {{rawDeviceIdLength}}</text>
       <text class="error-text" if="{{errorMessage}}">{{errorMessage}}</text>
+      <text class="reread-link" if="{{showRereadButton}}" onclick="retry">重新读取设备码</text>
     </div>
 
-    <input class="retry-button" type="button" value="{{retryLabel}}" onclick="retry" />
+    <div class="action-row">
+      <input class="action-button {{primaryActionClass}}" if="{{showPrimaryAction}}" type="button" value="{{primaryActionLabel}}" onclick="handlePrimaryAction" />
+    </div>
+    </div>
   </div>
 </template>
 
 <script>
 import { createDeviceIdentityService, createStaticDeviceIdProvider } from '../../common/license/deviceIdentityService.js'
 import { createLicenseManager } from '../../common/license/licenseManager.js'
+import { LICENSE_DESTINATIONS, resolveLicenseDestination } from '../../common/license/licenseGate.js'
 import { createVelaDeviceIdProvider } from '../../common/license/velaDeviceIdProvider.js'
 import { createVelaStorageAdapter } from '../../common/services/velaStorageAdapter.js'
+import { ROUTES } from '../../constants/routes.js'
+import router from '@system.router'
 
 const deviceIdProvider = createVelaDeviceIdProvider()
 
@@ -42,12 +50,29 @@ export default {
     licenseStatus: 'NOT ACTIVATED',
     rawDeviceIdLength: 0,
     errorMessage: '',
-    retryLabel: '重试',
-    loading: false
+    loading: false,
+    initialGateStarted: false,
+    navigationLocked: false,
+    deviceReady: false,
+    licenseActivated: false,
+    showRetryButton: false,
+    showRereadButton: false,
+    showContinueButton: false,
+    showPrimaryAction: false,
+    primaryActionLabel: '',
+    primaryActionMode: 'NONE',
+    primaryActionClass: 'retry-button'
   },
 
   onShow() {
-    this.retry()
+    if (this.initialGateStarted) return
+    this.initialGateStarted = true
+    return this.startGate()
+  },
+
+  async startGate() {
+    await this.$app.$def.whenReady()
+    await this.retry()
   },
 
   setDeviceFailure(code) {
@@ -55,19 +80,35 @@ export default {
     this.deviceStatusClass = 'failed'
     this.deviceCode = '--'
     this.licenseStatus = 'NOT ACTIVATED'
+    this.deviceReady = false
+    this.licenseActivated = false
+    this.showRetryButton = true
+    this.showRereadButton = false
+    this.showContinueButton = false
+    this.showPrimaryAction = true
+    this.primaryActionLabel = '重试'
+    this.primaryActionMode = 'RETRY'
+    this.primaryActionClass = 'retry-button'
     this.errorMessage = code || 'DEVICE_ID_UNAVAILABLE'
   },
 
   async retry() {
     if (this.loading) return
     this.loading = true
-    this.retryLabel = '检查中…'
     this.deviceApiStatus = '检查中'
     this.deviceStatusClass = 'pending'
     this.deviceCode = '--'
     this.licenseStatus = 'NOT ACTIVATED'
     this.rawDeviceIdLength = 0
     this.errorMessage = ''
+    this.deviceReady = false
+    this.licenseActivated = false
+    this.showRetryButton = false
+    this.showRereadButton = false
+    this.showContinueButton = false
+    this.showPrimaryAction = false
+    this.primaryActionLabel = ''
+    this.primaryActionMode = 'NONE'
 
     let response
     try {
@@ -75,7 +116,6 @@ export default {
     } catch (error) {
       this.setDeviceFailure('DEVICE_ID_UNAVAILABLE')
       this.loading = false
-      this.retryLabel = '重试'
       return
     }
 
@@ -88,26 +128,55 @@ export default {
     if (!deviceResult.ok) {
       this.setDeviceFailure(deviceResult.code)
       this.loading = false
-      this.retryLabel = '重试'
       return
     }
 
     this.deviceApiStatus = 'OK'
     this.deviceStatusClass = 'ready'
     this.deviceCode = deviceResult.value
+    this.deviceReady = true
 
     const licenseManager = createLicenseManager({
       deviceIdentityService: identityService,
       storageAdapter: createVelaStorageAdapter()
     })
     const licenseResult = await licenseManager.getLicenseStatus()
-    this.licenseStatus = licenseResult.ok && licenseResult.activated
-      ? 'ACTIVATED'
-      : 'NOT ACTIVATED'
+    const destination = resolveLicenseDestination(licenseResult)
+    this.licenseActivated = destination === LICENSE_DESTINATIONS.HOME
+    this.licenseStatus = this.licenseActivated ? 'ACTIVATED' : 'NOT ACTIVATED'
     if (!licenseResult.ok) this.errorMessage = licenseResult.code
 
     this.loading = false
-    this.retryLabel = '重试'
+    if (this.licenseActivated) {
+      this.navigateHome()
+      return
+    }
+    this.showRereadButton = true
+    this.showContinueButton = true
+    this.showPrimaryAction = true
+    this.primaryActionLabel = '继续验证'
+    this.primaryActionMode = 'CONTINUE'
+    this.primaryActionClass = 'continue-button'
+  },
+
+  handlePrimaryAction() {
+    if (this.primaryActionMode === 'RETRY') {
+      this.retry()
+      return
+    }
+    if (this.primaryActionMode === 'CONTINUE') this.continueVerification()
+  },
+
+  continueVerification() {
+    if (!this.deviceReady || this.loading || this.navigationLocked) return
+    this.navigationLocked = true
+    router.replace({ uri: ROUTES.ACTIVATION })
+  },
+
+  navigateHome() {
+    if (this.navigationLocked) return
+    this.navigationLocked = true
+    router.replace({ uri: ROUTES.HOME })
   }
 }
 </script>
@@ -116,6 +185,18 @@ export default {
 .page {
   width: 336px;
   height: 480px;
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  background-color: #fff7ec;
+}
+
+.viewport {
+  width: 336px;
+  height: 480px;
+  position: absolute;
+  left: 0px;
+  top: 0px;
   padding-top: 18px;
   flex-direction: column;
   align-items: center;
@@ -141,7 +222,7 @@ export default {
 
 .card {
   width: 312px;
-  height: 300px;
+  height: 296px;
   padding: 13px 12px;
   border-width: 2px;
   border-color: #e7d8c7;
@@ -195,17 +276,37 @@ export default {
   text-align: center;
 }
 
+.reread-link {
+  width: 286px;
+  height: 24px;
+  margin-top: 4px;
+  color: #397d75;
+  font-size: 13px;
+  text-align: center;
+}
+
 .error-text {
   color: #a54532;
 }
 
-.retry-button {
-  width: 300px;
+.action-row {
+  width: 312px;
   height: 52px;
   margin-top: 14px;
+  flex-direction: row;
+  justify-content: center;
+}
+
+.action-button {
+  width: 300px;
+  height: 52px;
   border-radius: 22px;
   color: #ffffff;
-  font-size: 19px;
+  font-size: 17px;
   background-color: #67c7c0;
+}
+
+.continue-button {
+  background-color: #ffa94d;
 }
 </style>

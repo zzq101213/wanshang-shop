@@ -123,10 +123,13 @@ test('license uses a separate storage key from game state', async () => {
 
 test('development reset is disabled by default and explicit when enabled', async () => {
   const adapter = createMemoryStorageAdapter()
+  const saveService = createSaveService(adapter)
+  await saveService.saveGame({ coins: 88, day: 7 })
   const manager = createManager(RAW_DEVICE_A, adapter)
   assert.equal((await manager.clearActivationForDev()).code, 'LICENSE_RESET_DISABLED')
   const devManager = createManager(RAW_DEVICE_A, adapter, { allowDevReset: true })
   assert.equal((await devManager.activate(getActivationCode(RAW_DEVICE_A))).ok, true)
   assert.equal((await devManager.clearActivationForDev()).ok, true)
   assert.equal(await devManager.isActivated(), false)
+  assert.deepEqual((await saveService.loadGame()).value, { coins: 88, day: 7 })
 })

@@ -6,21 +6,31 @@ import { createVibrationService } from './common/services/vibrationService.js'
 import { createVelaVibrationAdapter } from './common/services/velaVibrationAdapter.js'
 import { createLifecycleService } from './common/services/lifecycleService.js'
 import { activeEditionConfig } from './common/config/activeEdition.js'
+import { createDeviceIdentityService } from './common/license/deviceIdentityService.js'
+import { createLicenseManager } from './common/license/licenseManager.js'
+import { createVelaDeviceIdProvider } from './common/license/velaDeviceIdProvider.js'
 
 console.info('[wrist-shop:start] app module loaded')
 
+const storageAdapter = createVelaStorageAdapter()
 const game = createGameController({
-  saveService: createSaveService(createVelaStorageAdapter()),
+  saveService: createSaveService(storageAdapter),
   vibrationService: createVibrationService(createVelaVibrationAdapter()),
   editionConfig: activeEditionConfig
 })
 const lifecycle = createLifecycleService()
+const licenseManager = createLicenseManager({
+  deviceIdentityService: createDeviceIdentityService(createVelaDeviceIdProvider()),
+  storageAdapter,
+  allowDevReset: true
+})
 
 console.info('[wrist-shop:start] app services ready')
 
 export default {
   game,
   lifecycle,
+  licenseManager,
   bootPromise: null,
 
   onCreate() {

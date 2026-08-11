@@ -7,7 +7,9 @@ export const ROUTES = Object.freeze({
   ENDING: '/pages/ending',
   RULES: '/pages/rules',
   SETTINGS: '/pages/settings',
-  FULL_VERSION_INFO: '/pages/full-version-info'
+  FULL_VERSION_INFO: '/pages/full-version-info',
+  DEVICE_DIAGNOSTIC: '/pages/device-diagnostic',
+  ACTIVATION: '/pages/activation'
 })
 
 export function getRouteForPhase(phase) {
