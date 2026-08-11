@@ -167,6 +167,16 @@ function runNpm(script) {
   return { ...result, status: result.ok ? 'PASS' : 'FAIL', script }
 }
 
+function classifyCommercialTests(names) {
+  const sorted = [...new Set(names)].filter((name) => name.endsWith('.test.js')).sort()
+  const license = sorted.filter((name) => /(license|activation|devicebinding)/i.test(name))
+  const licenseSet = new Set(license)
+  const commercialFast = sorted.filter((name) =>
+    !licenseSet.has(name) && /(^commercial|fulledition|rpkcontentaudit|sellertoolisolation)/i.test(name)
+  )
+  return { license, commercialFast }
+}
+
 function parseZipEntries(buffer) {
   const eocdSignature = 0x06054b50
   let eocd = -1
@@ -338,7 +348,7 @@ function humanReport(report) {
   return `${lines.join('\n')}\n`
 }
 
-export { auditRpk, commonJsAudit, devOnlyAudit, frozenCoreAudit, parseZipEntries, sellerSourceAudit, versionAudit }
+export { auditRpk, classifyCommercialTests, commonJsAudit, devOnlyAudit, frozenCoreAudit, parseZipEntries, sellerSourceAudit, versionAudit }
 
 export async function runGate({ mode, m3FinalArtifact }) {
   const runId = `${new Date().toISOString().replace(/[-:.TZ]/g, '')}-${process.pid}`
@@ -361,9 +371,9 @@ export async function runGate({ mode, m3FinalArtifact }) {
     m3FinalPreservation: discoverM3Artifact(m3FinalArtifact), artifact: null
   }
   const addStep = (id, label, result) => report.testResults.push({ id, label, ...result })
-  addStep('license-tests', 'License tests', runNodeTests(['tests/licenseAlgorithm.test.js', 'tests/licenseManager.test.js', 'tests/commercialDeviceBinding.test.js', ...(existsSync(resolve(projectRoot, 'tests/activationFlow.test.js')) ? ['tests/activationFlow.test.js'] : [])]))
-  const commercialFiles = readdirSync(resolve(projectRoot, 'tests')).filter((name) => /^(commercial|fullEdition|activation)/i.test(name) && name.endsWith('.test.js') && !/license|deviceBinding/i.test(name)).map((name) => `tests/${name}`)
-  addStep('commercial-fast', 'Commercial FAST tests', runNodeTests(commercialFiles))
+  const testGroups = classifyCommercialTests(readdirSync(resolve(projectRoot, 'tests')))
+  addStep('license-tests', 'License tests', runNodeTests(testGroups.license.map((name) => `tests/${name}`)))
+  addStep('commercial-fast', 'Commercial FAST tests', runNodeTests(testGroups.commercialFast.map((name) => `tests/${name}`)))
   addStep('m3-regression', 'M3 regression tests', runNpm('test:fast'))
   const buildResult = runProcess(process.execPath, ['scripts/build-edition.js', 'full', 'build'], { WRIST_SHOP_RELEASE_PATH: relative(projectRoot, startupDist), WRIST_SHOP_OUTPUT_PATH: './build' })
   const startupBuildFiles = listRpkFiles(startupDist)

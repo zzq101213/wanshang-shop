@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { commonJsAudit, devOnlyAudit, frozenCoreAudit, parseZipEntries, sellerSourceAudit, versionAudit } from '../scripts/commercial-release-gate.mjs'
+import { classifyCommercialTests, commonJsAudit, devOnlyAudit, frozenCoreAudit, parseZipEntries, sellerSourceAudit, versionAudit } from '../scripts/commercial-release-gate.mjs'
 
 function storedZip(name, content) {
   const fileName = Buffer.from(name)
@@ -55,4 +55,27 @@ test('RPK ZIP parser exposes entry names and content without extracting to disk'
   assert.equal(entries.length, 1)
   assert.equal(entries[0].name, 'manifest.json')
   assert.equal(entries[0].data.toString('utf8'), '{"versionCode":44}')
+})
+
+test('completed QA and chaos branches map into the intended gate groups', () => {
+  const groups = classifyCommercialTests([
+    'commercialActivationChaos.test.js',
+    'commercialSoakChaos.test.js',
+    'commercialStorageChaos.test.js',
+    'deviceBindingReport.test.js',
+    'licenseSecurityAudit.test.js',
+    'rpkContentAudit.test.js',
+    'sellerToolIsolation.test.js'
+  ])
+  assert.deepEqual(groups.license, [
+    'commercialActivationChaos.test.js',
+    'deviceBindingReport.test.js',
+    'licenseSecurityAudit.test.js'
+  ])
+  assert.deepEqual(groups.commercialFast, [
+    'commercialSoakChaos.test.js',
+    'commercialStorageChaos.test.js',
+    'rpkContentAudit.test.js',
+    'sellerToolIsolation.test.js'
+  ])
 })
