@@ -1,0 +1,14 @@
+{
+  "package": "com.hunoi.wristshop.v2verifier",
+  "name": "V2 Verifier",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "minPlatformVersion": 1200,
+  "icon": "/icon.png",
+  "deviceTypeList": ["watch"],
+  "config": { "logLevel": "log", "designWidth": 336 },
+  "router": {
+    "entry": "pages/index",
+    "pages": { "pages/index": { "component": "index" } }
+  }
+}

@@ -1,0 +1,78 @@
+<template>
+  <div class="page">
+    <text class="title">V2-A Ed25519</text>
+    <text class="pass" if="{{verified}}">VERIFY PASS</text>
+    <text class="fail" if="{{!verified}}">VERIFY FAIL</text>
+    <text class="line">Runs: {{runs}}</text>
+    <text class="line">Total: {{elapsedMs}} ms</text>
+    <text class="line">Average: {{averageMs}} ms</text>
+    <text class="line">TypedArray: {{typedArrayOk}}</text>
+  </div>
+</template>
+
+<script>
+import { hashes, verify } from '@noble/ed25519'
+import { sha512 } from '@noble/hashes/sha2.js'
+
+hashes.sha512 = sha512
+
+const PUBLIC_KEY_HEX = '584c0e42d6e628065244ad2774ee91fbdabcaff859cc1651d4a8e3d9bcbfffe2'
+const SIGNATURE_HEX = '3521f82dbffda5b4e3c91d8a3cf67366518e539c3cbf1dc858594cb414f27ffc7b430a0778361e1eb4f22ea138ef275004864c05a024d3218f277849953f9e0b'
+const PAYLOAD = 'WRIST_SHOP_LICENSE_V2|WRIST_SHOP_FULL_V1|PERMANENT_FULL|WS-RE33-BVFD'
+const RUNS = 1
+
+function hexBytes(value) {
+  const output = new Uint8Array(value.length / 2)
+  for (let index = 0; index < output.length; index += 1) {
+    output[index] = parseInt(value.slice(index * 2, index * 2 + 2), 16)
+  }
+  return output
+}
+
+function asciiBytes(value) {
+  const output = new Uint8Array(value.length)
+  for (let index = 0; index < value.length; index += 1) output[index] = value.charCodeAt(index)
+  return output
+}
+
+export default {
+  data: {
+    verified: false,
+    runs: RUNS,
+    elapsedMs: 0,
+    averageMs: 0,
+    typedArrayOk: 'NO'
+  },
+
+  onInit() {
+    const message = asciiBytes(PAYLOAD)
+    const signature = hexBytes(SIGNATURE_HEX)
+    const publicKey = hexBytes(PUBLIC_KEY_HEX)
+    this.typedArrayOk = message instanceof Uint8Array && typeof Float64Array === 'function' ? 'YES' : 'NO'
+
+    const startedAt = Date.now()
+    let valid = true
+    for (let index = 0; index < RUNS; index += 1) {
+      valid = verify(signature, message, publicKey, { zip215: false }) && valid
+    }
+    this.elapsedMs = Date.now() - startedAt
+    this.averageMs = Math.round((this.elapsedMs / RUNS) * 10) / 10
+    this.verified = valid
+    console.info('[license-v2-probe]', JSON.stringify({
+      verified: valid,
+      runs: RUNS,
+      elapsedMs: this.elapsedMs,
+      averageMs: this.averageMs,
+      typedArrayOk: this.typedArrayOk
+    }))
+  }
+}
+</script>
+
+<style>
+.page { width: 336px; height: 480px; background-color: #101a24; padding: 32px 20px; }
+.title { color: #ffffff; font-size: 25px; }
+.pass { color: #75e39b; font-size: 24px; margin-top: 26px; }
+.fail { color: #ff7f7f; font-size: 24px; margin-top: 26px; }
+.line { color: #c8dbe8; font-size: 18px; margin-top: 18px; }
+</style>

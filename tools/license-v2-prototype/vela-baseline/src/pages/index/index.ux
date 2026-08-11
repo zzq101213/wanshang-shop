@@ -1,0 +1,16 @@
+<template>
+  <div class="page">
+    <text class="title">V2-A Baseline</text>
+    <text class="line">No verifier imported</text>
+  </div>
+</template>
+
+<script>
+export default {}
+</script>
+
+<style>
+.page { width: 336px; height: 480px; background-color: #101a24; padding: 32px 20px; }
+.title { color: #ffffff; font-size: 25px; }
+.line { color: #9fc4df; font-size: 18px; margin-top: 24px; }
+</style>
