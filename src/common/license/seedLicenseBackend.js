@@ -1,3 +1,8 @@
+import {
+  LICENSE_ACTIVATION_SECRET_WORDS,
+  LICENSE_SECRET_PROFILE
+} from './activeLicenseSecret.js'
+
 export const LICENSE_TYPE = 'PERMANENT_FULL'
 export const LICENSE_VERSION_DOMAIN = 'WRIST_SHOP_FULL_V1'
 export const LICENSE_BACKEND_ID = 'SEED-HMAC-SHA256-V1'
@@ -6,7 +11,9 @@ export const LICENSE_HMAC_DOMAIN = 'LICENSE_PERMANENT_FULL_V1'
 
 const CODE_ALPHABET = '2346789ABCDEFGHJKMNPQRTUVWXYZ'
 const DEVICE_CODE_PREFIX = 'WS'
-const PRIVATE_SEED_WORDS = Object.freeze([
+// Frozen V1 identity material. It must never be rotated as part of license
+// secret maintenance because doing so would change existing Device Codes.
+const DEVICE_IDENTITY_WORDS = Object.freeze([
   0x6d3a91f2, 0xb74c205e, 0x19e8da63, 0xc52f407b,
   0x8a16e935, 0x34db7fc1, 0xe2095a6d, 0x71c483be
 ])
@@ -156,9 +163,9 @@ function sha256(inputBytes) {
   return output
 }
 
-function getSeedBytes() {
+function getSeedBytes(seedWords) {
   const output = []
-  for (const value of PRIVATE_SEED_WORDS) {
+  for (const value of seedWords) {
     output.push(
       (value >>> 24) & 0xff,
       (value >>> 16) & 0xff,
@@ -169,9 +176,9 @@ function getSeedBytes() {
   return output
 }
 
-function hmacSha256(message) {
+function hmacSha256(message, seedWords) {
   const blockSize = 64
-  const key = getSeedBytes()
+  const key = getSeedBytes(seedWords)
   const innerPad = new Array(blockSize).fill(0x36)
   const outerPad = new Array(blockSize).fill(0x5c)
   for (let index = 0; index < key.length; index += 1) {
@@ -268,28 +275,47 @@ export function generateDeviceCode(rawDeviceId) {
   if (!normalized || normalized.length > 128) {
     return error('INVALID_DEVICE_ID', '无法生成设备码')
   }
-  const digest = hmacSha256(`${DEVICE_CODE_HMAC_DOMAIN}|${LICENSE_VERSION_DOMAIN}|${normalized}`)
+  const digest = hmacSha256(
+    `${DEVICE_CODE_HMAC_DOMAIN}|${LICENSE_VERSION_DOMAIN}|${normalized}`,
+    DEVICE_IDENTITY_WORDS
+  )
   const payload = digestSymbols(digest, 7)
   const symbols = payload + checksumSymbol(payload, 11)
   return { ok: true, value: `${DEVICE_CODE_PREFIX}-${formatGroups(symbols, 4)}` }
 }
 
 export function generateActivationCode(deviceCode) {
+  return generateActivationCodeWithSecret(deviceCode, LICENSE_ACTIVATION_SECRET_WORDS)
+}
+
+function generateActivationCodeWithSecret(deviceCode, licenseSecretWords) {
   const normalizedDevice = normalizeDeviceCode(deviceCode)
   if (!normalizedDevice.ok) return normalizedDevice
   const digest = hmacSha256(
-    `${LICENSE_HMAC_DOMAIN}|${LICENSE_VERSION_DOMAIN}|${LICENSE_TYPE}|${normalizedDevice.compact}`
+    `${LICENSE_HMAC_DOMAIN}|${LICENSE_VERSION_DOMAIN}|${LICENSE_TYPE}|${normalizedDevice.compact}`,
+    licenseSecretWords
   )
   const payload = digestSymbols(digest, 11)
   return { ok: true, value: formatGroups(payload + checksumSymbol(payload, 23), 4) }
 }
 
 export function verifyActivationCode(deviceCode, activationCode) {
+  return verifyActivationCodeWithSecret(
+    deviceCode,
+    activationCode,
+    LICENSE_ACTIVATION_SECRET_WORDS
+  )
+}
+
+function verifyActivationCodeWithSecret(deviceCode, activationCode, licenseSecretWords) {
   const normalizedDevice = normalizeDeviceCode(deviceCode)
   if (!normalizedDevice.ok) return normalizedDevice
   const normalizedActivation = normalizeActivationCode(activationCode)
   if (!normalizedActivation.ok) return normalizedActivation
-  const expected = generateActivationCode(normalizedDevice.value)
+  const expected = generateActivationCodeWithSecret(
+    normalizedDevice.value,
+    licenseSecretWords
+  )
   if (!expected.ok || !constantTimeEqual(expected.value.replace(/-/g, ''), normalizedActivation.compact)) {
     return error('ACTIVATION_CODE_MISMATCH', '激活码与当前设备不匹配')
   }
@@ -314,3 +340,31 @@ export const seedLicenseBackend = Object.freeze({
   generateActivationCode,
   verifyActivationCode
 })
+
+export function createSeedLicenseBackend(licenseSecretWords, profile = 'EXTERNAL') {
+  if (
+    !Array.isArray(licenseSecretWords) ||
+    licenseSecretWords.length !== 8 ||
+    licenseSecretWords.some((value) => (
+      !Number.isInteger(value) || value < 0 || value > 0xffffffff
+    ))
+  ) {
+    throw new Error('license secret must contain exactly 8 uint32 words')
+  }
+  const words = Object.freeze(licenseSecretWords.map((value) => value >>> 0))
+  return Object.freeze({
+    id: LICENSE_BACKEND_ID,
+    licenseType: LICENSE_TYPE,
+    versionDomain: LICENSE_VERSION_DOMAIN,
+    secretProfile: profile,
+    generateDeviceCode,
+    generateActivationCode(deviceCode) {
+      return generateActivationCodeWithSecret(deviceCode, words)
+    },
+    verifyActivationCode(deviceCode, activationCode) {
+      return verifyActivationCodeWithSecret(deviceCode, activationCode, words)
+    }
+  })
+}
+
+export const LICENSE_RUNTIME_SECRET_PROFILE = LICENSE_SECRET_PROFILE

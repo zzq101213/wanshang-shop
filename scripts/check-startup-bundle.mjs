@@ -7,6 +7,8 @@ const appBundlePath = resolve(projectRoot, 'build', 'app.js')
 const homeBundlePath = resolve(projectRoot, 'build', 'pages', 'home', 'index.js')
 const diagnosticBundlePath = resolve(projectRoot, 'build', 'pages', 'device-diagnostic', 'index.js')
 const activationBundlePath = resolve(projectRoot, 'build', 'pages', 'activation', 'index.js')
+const startupActivationCode = process.env.WRIST_SHOP_STARTUP_ACTIVATION_CODE || 'AT7N-G8ED-VXZ8'
+const compactStartupActivationCode = startupActivationCode.replace(/-/g, '')
 
 const hasDiagnosticBundle = await access(diagnosticBundlePath).then(
   () => true,
@@ -207,7 +209,7 @@ try {
   storage.clear()
   routerActions.length = 0
   const activeApp = await createReadyApp('active')
-  const activated = await activeApp.licenseManager.activate('AT7N-G8ED-VXZ8')
+  const activated = await activeApp.licenseManager.activate(startupActivationCode)
   expect(activated.ok === true, 'active: fixture activation failed')
   const activeDiagnostic = await loadGatePage(activeApp, 'active')
   await waitFor(
@@ -236,7 +238,7 @@ try {
   await activationPage.activateLicense.call(activationPage)
   expect(activationPage.statusMessage === '激活码错误', 'activation: wrong code was not rejected')
   expect(routerActions.length === 0, 'activation: wrong code navigated home')
-  activationPage.compactCode = 'AT7NG8EDVXZ8'
+  activationPage.compactCode = compactStartupActivationCode
   await activationPage.activateLicense.call(activationPage)
   await new Promise((resolve) => setTimeout(resolve, 650))
   expect(
@@ -284,7 +286,7 @@ try {
     () => writeFailPage.deviceReady || writeFailPage.statusClass === 'error',
     'write failure: activation lifecycle did not settle'
   )
-  writeFailPage.compactCode = 'AT7NG8EDVXZ8'
+  writeFailPage.compactCode = compactStartupActivationCode
   await writeFailPage.activateLicense.call(writeFailPage)
   expect(writeFailPage.statusMessage === '保存激活信息失败', 'write failure: wrong status')
   expect(routerActions.length === 0, 'write failure: navigated home')

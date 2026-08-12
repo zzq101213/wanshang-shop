@@ -5,6 +5,7 @@ dist-commercial-dev/
 dist-commercial-release/
 artifacts/
 sign/
+*.license-secret.json
 *.log
 .DS_Store
 Thumbs.db

@@ -16,6 +16,7 @@
     "src/manifest.json",
     "src/constants/routes.js",
     "src/common/config/activeCommercialMode.js",
+    "src/common/license/activeLicenseSecret.js",
     "src/common/license/",
     "src/pages/activation/",
     "src/pages/device-diagnostic/"
@@ -39,5 +40,6 @@
   ],
   "devOnlyTerms": ["COMMERCIAL DEV ONLY", "clearActivationForDev", "Device Diagnostic", "devMode", "debugRoute", "testRoute", "mockDevice", "fakeDeviceId", "bypassLicense"],
   "sellerPathTerms": ["tools/license-generator/", "generate-license.mjs", "batch generator", "seller README", "licenses.csv", "devices.txt", "seller-only CLI"],
-  "sourceSecretTerms": ["seed", "secret", "private", "hmac", "generator"]
+  "sourceSecretTerms": ["seed", "secret", "private", "hmac", "generator"],
+  "symmetricDrmRisk": "ACCEPTED FOR V1"
 }

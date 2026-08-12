@@ -37,3 +37,14 @@ test('src does not import or name seller-only CLI, vectors, or batch artifacts',
     }
   }
 })
+
+test('paused V2 Vela probes cannot be collected by the root AIoT build', () => {
+  const probeRoots = [
+    resolve(projectRoot, 'tools/license-v2-prototype'),
+    resolve(projectRoot, 'tools/license-v2-transport-prototype')
+  ]
+  for (const root of probeRoots) {
+    const uxFiles = listFiles(root).filter((file) => file.endsWith('.ux'))
+    assert.deepEqual(uxFiles, [])
+  }
+})

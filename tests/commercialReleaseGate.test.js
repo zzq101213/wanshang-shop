@@ -48,6 +48,7 @@ test('dev-only and seller scans classify current development material', () => {
   assert.equal(devOnlyAudit('dev').status, 'WARN')
   assert.equal(sellerSourceAudit().status, 'PASS')
   assert.ok(sellerSourceAudit().sourceClassification.verifierRuntime.hits.length > 0)
+  assert.equal(sellerSourceAudit().sourceClassification.symmetricDrmRisk, 'ACCEPTED FOR V1')
 })
 
 test('RPK ZIP parser exposes entry names and content without extracting to disk', () => {

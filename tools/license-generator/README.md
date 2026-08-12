@@ -1,5 +1,17 @@
 # Offline license generator
 
+默认模式只用于内部开发包与既有固定向量。正式 Release 必须从仓库外提供独立的
+`PRODUCTION_LICENSE_SECRET_V1` 文件；不得把该文件、内容或生成日志提交到仓库。
+
+```powershell
+node tools/license-generator/create-production-secret.mjs D:\secure\wrist-shop-license-v1.json
+$env:WRIST_SHOP_LICENSE_SECRET_FILE = 'D:\secure\wrist-shop-license-v1.json'
+node tools/license-generator/generate-license.mjs WS-XXXX-XXXX
+```
+
+同一份外部文件必须同时用于卖家 Generator 与正式 Release 构建。它只影响 Activation
+Code，不参与 `DEVICE_CODE_V1`，因此不会改变已部署设备的 Device Code。
+
 Seller-only Node.js CLI. It is outside `src/` and is not included in the RPK.
 
 ```text

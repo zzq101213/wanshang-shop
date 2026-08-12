@@ -130,11 +130,12 @@ function devOnlyAudit(mode) {
 function sourceSecretAudit() {
   const verifierHits = scanTerms(resolve(projectRoot, 'src/common/license'), baseline.sourceSecretTerms)
   const sellerHits = scanTerms(resolve(projectRoot, 'tools/license-generator'), baseline.sourceSecretTerms)
-  const generatorHits = scanTerms(resolve(projectRoot, 'src/common/license'), ['generateActivationCode', 'PRIVATE_SEED_WORDS'])
+  const generatorHits = scanTerms(resolve(projectRoot, 'src/common/license'), ['generateActivationCode', 'LICENSE_ACTIVATION_SECRET_WORDS'])
   return {
     verifierRuntime: { classification: 'A_DEVICE_VERIFIER', hits: verifierHits.map(({ path, line, term }) => ({ path, line, term })) },
     sellerOnlySource: { classification: 'B_SELLER_ONLY_SOURCE', hits: sellerHits.map(({ path, line, term }) => ({ path, line, term })) },
-    dualUseGeneratorRisk: generatorHits.map(({ path, line, term }) => ({ path, line, term })),
+    symmetricDrmRisk: baseline.symmetricDrmRisk,
+    dualUseVerifierMaterial: generatorHits.map(({ path, line, term }) => ({ path, line, term })),
     status: 'PASS'
   }
 }
@@ -153,19 +154,19 @@ function runProcess(command, args, extraEnv = {}) {
   return { command: [command, ...args].join(' '), exitCode: result.status === null ? 1 : result.status, output, ok: result.status === 0 }
 }
 
-function runNodeTests(files) {
+function runNodeTests(files, extraEnv = {}) {
   if (!files.length) return { ok: true, status: 'PENDING', note: 'no matching test files' }
-  const result = runProcess(process.execPath, ['scripts/run-node-tests.mjs', ...files])
+  const result = runProcess(process.execPath, ['scripts/run-node-tests.mjs', ...files], extraEnv)
   return { ...result, status: result.ok ? 'PASS' : 'FAIL', files }
 }
 
-function runNpm(script) {
+function runNpm(script, extraEnv = {}) {
   const npmCli = process.env.npm_execpath || (process.platform === 'win32'
     ? join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js')
     : 'npm')
   const command = npmCli === 'npm' ? npmCli : process.execPath
   const args = npmCli === 'npm' ? ['run', script] : [npmCli, 'run', script]
-  const result = runProcess(command, args)
+  const result = runProcess(command, args, extraEnv)
   return { ...result, status: result.ok ? 'PASS' : 'FAIL', script }
 }
 
@@ -226,12 +227,12 @@ function auditRpk(path, mode) {
   const textEntries = entries.filter((entry) => entry.data && textualExtensions.has(extname(entry.name).toLowerCase()))
   const devHits = []
   const sellerContentHits = []
-  const dualUseHits = []
+  const verifierMaterialHits = []
   for (const entry of textEntries) {
     const source = entry.data.toString('utf8')
     for (const term of baseline.devOnlyTerms) if (source.toLowerCase().includes(term.toLowerCase())) devHits.push({ path: entry.name, term })
     for (const term of baseline.sellerPathTerms) if (source.toLowerCase().includes(term.toLowerCase())) sellerContentHits.push({ path: entry.name, term })
-    for (const term of ['generateActivationCode', 'PRIVATE_SEED_WORDS']) if (source.includes(term)) dualUseHits.push({ path: entry.name, term })
+    for (const term of ['generateActivationCode', 'LICENSE_ACTIVATION_SECRET_WORDS']) if (source.includes(term)) verifierMaterialHits.push({ path: entry.name, term })
   }
   const manifestEntry = entries.find((entry) => entry.name === 'manifest.json')
   const packageEntry = entries.find((entry) => entry.name === 'package.json')
@@ -241,9 +242,37 @@ function auditRpk(path, mode) {
   try { packageJson = packageEntry?.data ? JSON.parse(packageEntry.data.toString('utf8')) : null } catch {}
   const versionOk = Boolean(manifest && manifest.package === baseline.version.package && manifest.versionName === baseline.version.versionName && manifest.versionCode === baseline.version.versionCode)
   const commonJsOk = Boolean(packageJson && packageJson.type === 'commonjs')
+  const releaseManifestOk = mode !== 'release' || Boolean(
+    manifest &&
+    manifest.router &&
+    manifest.router.entry === 'pages/activation' &&
+    !manifest.router.pages?.['pages/device-diagnostic'] &&
+    manifest.config?.logLevel === 'error'
+  )
   const devStatus = devHits.length ? (mode === 'release' ? 'FAIL' : 'WARN') : 'PASS'
-  const status = pathLeaks.length || sellerContentHits.length || dualUseHits.length || !versionOk || !commonJsOk ? 'FAIL' : devStatus
-  return { pathCount: names.length, entries: names, manifest, packageJson, versionOk, commonJsOk, devOnlyHits: devHits, sellerContentHits, dualUseGeneratorHits: dualUseHits, sellerPathLeaks: pathLeaks, status }
+  const status = pathLeaks.length || sellerContentHits.length || !versionOk || !commonJsOk || !releaseManifestOk ? 'FAIL' : devStatus
+  return { pathCount: names.length, entries: names, manifest, packageJson, versionOk, commonJsOk, releaseManifestOk, symmetricDrmRisk: baseline.symmetricDrmRisk, devOnlyHits: devHits, sellerContentHits, verifierMaterialHits, sellerPathLeaks: pathLeaks, status }
+}
+
+function signingAudit() {
+  const candidates = [
+    ['sign/private.pem', 'sign/certificate.pem'],
+    ['sign/release/private.pem', 'sign/release/certificate.pem']
+  ]
+  const selected = candidates.find((pair) => pair.every((path) => existsSync(resolve(projectRoot, path)))) || null
+  return {
+    required: candidates,
+    selected,
+    status: selected ? 'PASS' : 'PENDING',
+    note: selected ? 'production signing material present' : 'APP SIGNING MATERIAL PENDING'
+  }
+}
+
+function deviceGateAudit() {
+  return {
+    status: 'PENDING',
+    note: 'Smart Band 10/5/5/5 stability, persistence, M3 overlay and HOME pixel comparison require recorded real-device evidence'
+  }
 }
 
 function listRpkFiles(root) {
@@ -333,19 +362,25 @@ function humanReport(report) {
     `timestamp: ${report.timestamp}`,
     `git: ${report.git.commit} dirty=${report.git.dirty}`,
     `version: ${report.version.manifest.versionName} / Build${report.version.manifest.versionCode}`,
+    `SYMMETRIC DRM RISK: ${report.securityImplementationGate.symmetricDrmRisk}`,
     '',
     ...report.testResults.map((item) => `${item.id}: ${item.status}${item.note ? ` — ${item.note}` : ''}`),
     '',
     `frozen-core: ${report.frozenCoreAudit.status}`,
     `commonjs: ${report.commonJsAudit.status}`,
     `dev-only: ${report.devOnlyScan.status} (${report.devOnlyScan.hits.length} hits)`,
-    `seller-leakage: ${report.sellerLeakage.status}`,
+    `seller-tool-leakage: ${report.sellerLeakage.status}`,
     `license-domains: ${report.licenseProtocolAudit.status}`,
     `fail-closed-contract: ${report.failClosedContract.status}`,
     `artifact: ${report.artifact?.path || 'none'}`,
     `artifact-size: ${report.artifact?.bytes ?? 'n/a'} bytes`,
     `artifact-sha256: ${report.artifact?.sha256 || 'n/a'}`,
-    `m3-final-preservation: ${report.m3FinalPreservation.status}`
+    `m3-final-preservation: ${report.m3FinalPreservation.status}`,
+    '',
+    `CODE GATE: ${report.codeGate.status}`,
+    `SECURITY IMPLEMENTATION GATE: ${report.securityImplementationGate.status}`,
+    `DEVICE GATE: ${report.deviceGate.status}`,
+    `SIGNING GATE: ${report.signingGate.status} — ${report.signingGate.note}`
   ]
   return `${lines.join('\n')}\n`
 }
@@ -360,10 +395,12 @@ export async function runGate({ mode, m3FinalArtifact }) {
   mkdirSync(startupDist, { recursive: true })
   mkdirSync(finalDist, { recursive: true })
   const preBuildSource = captureTree([
+    'package.json',
     'src/manifest.json',
     'src/common/config/activeEdition.js',
     'src/common/config/activeCommercialMode.js',
     'src/common/license/activeLicenseManager.js',
+    'src/common/license/activeLicenseSecret.js',
     'src/package.json'
   ])
   const legacyBefore = preserveLegacyDist()
@@ -376,17 +413,37 @@ export async function runGate({ mode, m3FinalArtifact }) {
     frozenCoreAudit: frozenCoreAudit(), commonJsAudit: commonJsAudit(),
     devOnlyScan: devOnlyAudit(mode), sellerLeakage: sellerSourceAudit(),
     licenseProtocolAudit: licenseProtocolAudit(), failClosedContract: failClosedAudit(),
-    m3FinalPreservation: discoverM3Artifact(m3FinalArtifact), artifact: null
+    m3FinalPreservation: discoverM3Artifact(m3FinalArtifact), artifact: null,
+    deviceGate: deviceGateAudit(), signingGate: signingAudit()
   }
   const addStep = (id, label, result) => report.testResults.push({ id, label, ...result })
+  const cleanTestEnv = { WRIST_SHOP_LICENSE_SECRET_FILE: '' }
+  addStep('dirty-tree', 'Dirty working tree', {
+    status: dirtyFiles.length ? 'FAIL' : 'PASS',
+    note: dirtyFiles.length ? dirtyFiles.join(', ') : 'clean'
+  })
   const testGroups = classifyCommercialTests(readdirSync(resolve(projectRoot, 'tests')))
-  addStep('license-tests', 'License tests', runNodeTests(testGroups.license.map((name) => `tests/${name}`)))
-  addStep('commercial-fast', 'Commercial FAST tests', runNodeTests(testGroups.commercialFast.map((name) => `tests/${name}`)))
-  addStep('m3-regression', 'M3 regression tests', runNpm('test:fast'))
+  addStep('license-tests', 'License tests', runNodeTests(testGroups.license.map((name) => `tests/${name}`), cleanTestEnv))
+  addStep('commercial-fast', 'Commercial FAST tests', runNodeTests(testGroups.commercialFast.map((name) => `tests/${name}`), cleanTestEnv))
+  addStep('m3-regression', 'M3 regression tests', runNpm('test:fast', cleanTestEnv))
   const commercialBuildEnv = {
     WRIST_SHOP_RELEASE_PATH: relative(projectRoot, startupDist),
     WRIST_SHOP_OUTPUT_PATH: './build',
-    WRIST_SHOP_COMMERCIAL_MODE: mode
+    WRIST_SHOP_COMMERCIAL_MODE: mode,
+    ...(mode === 'release' ? {
+      WRIST_SHOP_LICENSE_SECRET_FILE: process.env.WRIST_SHOP_LICENSE_SECRET_FILE || ''
+    } : {})
+  }
+  if (mode === 'release' && !process.env.WRIST_SHOP_LICENSE_SECRET_FILE) {
+    addStep('production-license-secret', 'Production License secret', {
+      status: 'FAIL',
+      note: 'WRIST_SHOP_LICENSE_SECRET_FILE is required for release content'
+    })
+  } else if (mode === 'release') {
+    addStep('production-license-secret', 'Production License secret', {
+      status: 'PASS',
+      note: 'external PRODUCTION_LICENSE_SECRET_V1 supplied'
+    })
   }
   const buildResult = runProcess(
     process.execPath,
@@ -395,11 +452,22 @@ export async function runGate({ mode, m3FinalArtifact }) {
   )
   const startupBuildFiles = listRpkFiles(startupDist)
   const startupBuildOk = buildResult.ok && startupBuildFiles.length === 1 && /(build success|Project build and generate files)/i.test(buildResult.output)
-  addStep('startup-bundle', 'STARTUP_BUNDLE', startupBuildOk ? runNodeTests(['scripts/check-startup-bundle.mjs']) : { status: 'FAIL', note: 'isolated build did not produce a fresh RPK' })
-  addStep('commonjs', 'CommonJS tests', runNodeTests(['tests/startupCommonJs.test.js']))
+  const startupActivationCode = mode === 'release'
+    ? runProcess(process.execPath, [
+        'tools/license-generator/generate-license.mjs',
+        'WS-4CPM-G9YE'
+      ], {
+        WRIST_SHOP_LICENSE_SECRET_FILE: process.env.WRIST_SHOP_LICENSE_SECRET_FILE || ''
+      }).output.match(/Activation Code:\s*([^\s]+)/)?.[1] || ''
+    : ''
+  addStep('startup-bundle', 'STARTUP_BUNDLE', startupBuildOk ? runNodeTests(
+    ['scripts/check-startup-bundle.mjs'],
+    startupActivationCode ? { WRIST_SHOP_STARTUP_ACTIVATION_CODE: startupActivationCode } : cleanTestEnv
+  ) : { status: 'FAIL', note: 'isolated build did not produce a fresh RPK' })
+  addStep('commonjs', 'CommonJS tests', runNodeTests(['tests/startupCommonJs.test.js'], cleanTestEnv))
   addStep('determinism', 'Determinism smoke', runNpm('test:determinism'))
   addStep('lint', 'Lint', runNpm('lint'))
-  addStep('version-config', 'Version/config validation', runNodeTests(['tests/configValidator.test.js', 'tests/startupCommonJs.test.js']))
+  addStep('version-config', 'Version/config validation', runNodeTests(['tests/configValidator.test.js', 'tests/startupCommonJs.test.js'], cleanTestEnv))
   addStep('frozen-core', 'M3 frozen-core integrity audit', { status: report.frozenCoreAudit.status })
   addStep('dev-only-scan', 'Dev-only feature scan', { status: report.devOnlyScan.status, note: `${report.devOnlyScan.hits.length} source hits` })
   addStep('seller-scan', 'Seller-tool leakage scan', { status: report.sellerLeakage.status })
@@ -409,26 +477,52 @@ export async function runGate({ mode, m3FinalArtifact }) {
     copyFileSync(rpkFiles[0], destination)
     rpkFiles = [destination]
   } else if (mode === 'release') {
-    const release = runProcess(
-      process.execPath,
-      ['scripts/build-edition.js', 'full', 'release'],
-      {
-        WRIST_SHOP_RELEASE_PATH: relative(projectRoot, finalDist),
-        WRIST_SHOP_OUTPUT_PATH: './build',
-        WRIST_SHOP_COMMERCIAL_MODE: 'release'
-      }
-    )
-    rpkFiles = listRpkFiles(finalDist)
-    const releaseBuildOk = release.ok && rpkFiles.length === 1 && !/(build error|certification path|error:)/i.test(release.output)
-    addStep('rpk-build', 'RPK build', releaseBuildOk ? { status: 'PASS' } : { status: 'FAIL', note: 'production toolkit/signing failed' })
+    if (report.signingGate.status === 'PASS') {
+      const release = runProcess(
+        process.execPath,
+        ['scripts/build-edition.js', 'full', 'release'],
+        {
+          WRIST_SHOP_RELEASE_PATH: relative(projectRoot, finalDist),
+          WRIST_SHOP_OUTPUT_PATH: './build',
+          WRIST_SHOP_COMMERCIAL_MODE: 'release',
+          WRIST_SHOP_LICENSE_SECRET_FILE: process.env.WRIST_SHOP_LICENSE_SECRET_FILE || ''
+        }
+      )
+      rpkFiles = listRpkFiles(finalDist)
+      const releaseBuildOk = release.ok && rpkFiles.length === 1 && !/(build error|certification path|error:)/i.test(release.output)
+      addStep('rpk-build', 'RPK build', releaseBuildOk ? { status: 'PASS' } : { status: 'FAIL', note: 'production toolkit/signing failed' })
+    } else if (startupBuildFiles.length === 1) {
+      const originalName = startupBuildFiles[0].split(sep).pop()
+      const destination = resolve(finalDist, originalName.replace('.debug.', '.functional-rc.'))
+      copyFileSync(startupBuildFiles[0], destination)
+      rpkFiles = [destination]
+      addStep('rpk-build', 'RPK build', {
+        status: 'PENDING',
+        note: 'functional RC uses toolkit development signing; APP SIGNING MATERIAL PENDING'
+      })
+    } else {
+      rpkFiles = []
+      addStep('rpk-build', 'RPK build', { status: 'FAIL', note: 'functional release-content build unavailable' })
+    }
   } else addStep('rpk-build', 'RPK build', rpkFiles.length ? { status: 'PASS', note: 'debug RPK produced by isolated startup build' } : { status: 'FAIL', note: 'no RPK produced' })
   if (!report.testResults.some((item) => item.id === 'rpk-build')) addStep('rpk-build', 'RPK build', { status: rpkFiles.length ? 'PASS' : 'FAIL' })
   if (rpkFiles.length === 1) {
     const path = rpkFiles[0]
     const audit = auditRpk(path, mode)
     const stat = statSync(path)
-    report.artifact = { path: relativePath(path), bytes: stat.size, KiB: Number((stat.size / 1024).toFixed(2)), sha256: hashFile(path), audit, sizeStatus: stat.size < baseline.rpkMaxBytesExclusive ? 'PASS' : 'FAIL', version: audit.manifest }
-    if (audit.sellerPathLeaks.length || audit.sellerContentHits.length || audit.dualUseGeneratorHits.length) report.sellerLeakage.status = 'FAIL'
+    report.artifact = {
+      path: relativePath(path),
+      bytes: stat.size,
+      KiB: Number((stat.size / 1024).toFixed(2)),
+      sha256: hashFile(path),
+      audit,
+      signing: mode === 'release' && report.signingGate.status !== 'PASS'
+        ? 'DEVELOPMENT-SIGNED FUNCTIONAL RC — NOT STORE-READY'
+        : mode === 'release' ? 'PRODUCTION-SIGNED' : 'DEVELOPMENT-SIGNED',
+      sizeStatus: stat.size < baseline.rpkMaxBytesExclusive ? 'PASS' : 'FAIL',
+      version: audit.manifest
+    }
+    if (audit.sellerPathLeaks.length || audit.sellerContentHits.length) report.sellerLeakage.status = 'FAIL'
     addStep('rpk-content', 'RPK content audit', { status: audit.status })
     addStep('rpk-size', 'RPK size', { status: report.artifact.sizeStatus, note: `${stat.size} bytes` })
     addStep('sha256', 'SHA-256', { status: 'PASS', note: report.artifact.sha256 })
@@ -446,7 +540,23 @@ export async function runGate({ mode, m3FinalArtifact }) {
   if (!report.m3FinalPreservation.unchanged) report.m3FinalPreservation.status = 'FAIL'
   if (report.legacyDistPreservation.status === 'FAIL') report.testResults.push({ id: 'artifact-isolation', label: 'Legacy dist preservation', status: 'FAIL', note: report.legacyDistPreservation.changed.join(', ') })
   if (report.buildSourceRestore.status === 'FAIL') report.testResults.push({ id: 'build-source-restore', label: 'Build source restore', status: 'FAIL', note: report.buildSourceRestore.changed.join(', ') })
-  report.overallStatus = report.testResults.some((item) => item.status === 'FAIL') || report.frozenCoreAudit.status === 'FAIL' || report.commonJsAudit.status === 'FAIL' || report.licenseProtocolAudit.status === 'FAIL' || report.sellerLeakage.status === 'FAIL' || report.m3FinalPreservation.status === 'FAIL' ? 'FAIL' : 'PASS'
+  const codeFailed = report.testResults.some((item) => item.status === 'FAIL') ||
+    report.frozenCoreAudit.status === 'FAIL' ||
+    report.commonJsAudit.status === 'FAIL' ||
+    report.licenseProtocolAudit.status === 'FAIL' ||
+    report.m3FinalPreservation.status === 'FAIL'
+  report.codeGate = { status: codeFailed ? 'FAIL' : 'PASS' }
+  report.securityImplementationGate = {
+    symmetricDrmRisk: baseline.symmetricDrmRisk,
+    sellerToolLeakage: report.sellerLeakage.status,
+    status: report.sellerLeakage.status === 'PASS' ? 'PASS' : 'FAIL'
+  }
+  report.overallStatus = report.codeGate.status === 'FAIL' ||
+    report.securityImplementationGate.status === 'FAIL' ||
+    report.deviceGate.status !== 'PASS' ||
+    report.signingGate.status !== 'PASS'
+    ? 'FAIL'
+    : 'PASS'
   atomicReport(resolve(reportDir, 'latest.json'), `${JSON.stringify(report, null, 2)}\n`)
   atomicReport(resolve(reportDir, 'latest.txt'), humanReport(report))
   return report

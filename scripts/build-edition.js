@@ -1,8 +1,12 @@
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import {
+  readProductionLicenseSecret,
+  renderActiveLicenseSecretModule
+} from './license-secret.mjs'
 
 const projectRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 const editionConfigPath = join(projectRoot, 'src', 'common', 'config', 'edition.js')
@@ -30,11 +34,13 @@ const manifestPath = join(projectRoot, 'src', 'manifest.json')
 const activeEditionPath = join(projectRoot, 'src', 'common', 'config', 'activeEdition.js')
 const activeCommercialModePath = join(projectRoot, 'src', 'common', 'config', 'activeCommercialMode.js')
 const activeLicenseManagerPath = join(projectRoot, 'src', 'common', 'license', 'activeLicenseManager.js')
+const activeLicenseSecretPath = join(projectRoot, 'src', 'common', 'license', 'activeLicenseSecret.js')
 const sourceModuleTypePath = join(projectRoot, 'src', 'package.json')
 const originalManifest = readFileSync(manifestPath, 'utf8')
 const originalActiveEdition = readFileSync(activeEditionPath, 'utf8')
 const originalActiveCommercialMode = readFileSync(activeCommercialModePath, 'utf8')
 const originalActiveLicenseManager = readFileSync(activeLicenseManagerPath, 'utf8')
+const originalActiveLicenseSecret = readFileSync(activeLicenseSecretPath, 'utf8')
 const hadSourceModuleType = existsSync(sourceModuleTypePath)
 const originalSourceModuleType = hadSourceModuleType
   ? readFileSync(sourceModuleTypePath, 'utf8')
@@ -45,6 +51,7 @@ manifest.name = selected.displayName
 if (commercialMode === 'release') {
   manifest.router.entry = 'pages/activation'
   delete manifest.router.pages['pages/device-diagnostic']
+  manifest.config.logLevel = 'error'
 }
 
 const exportName = selectedId === 'trial' ? 'editionConfig' : 'fullEditionConfig'
@@ -70,12 +77,23 @@ const activeLicenseManagerSource = commercialMode === 'release'
       'export const createActiveLicenseManager = createDevLicenseManager',
       ''
     ].join('\n')
+const activeLicenseSecretSource = commercialMode === 'release'
+  ? renderActiveLicenseSecretModule(readProductionLicenseSecret(
+      process.env.WRIST_SHOP_LICENSE_SECRET_FILE
+    ))
+  : originalActiveLicenseSecret
 
 try {
+  // Toolkit 2.0.5's Babel cache can retain feature metadata from isolated
+  // probe projects built under the same root. Clear only this generated cache
+  // so disabled probe APIs can never contaminate the production manifest.
+  const babelCachePath = join(projectRoot, 'node_modules', '.cache', 'babel-loader')
+  if (existsSync(babelCachePath)) rmSync(babelCachePath, { recursive: true, force: true })
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
   writeFileSync(activeEditionPath, activeEditionSource, 'utf8')
   writeFileSync(activeCommercialModePath, activeCommercialModeSource, 'utf8')
   writeFileSync(activeLicenseManagerPath, activeLicenseManagerSource, 'utf8')
+  writeFileSync(activeLicenseSecretPath, activeLicenseSecretSource, 'utf8')
   // AIoT toolkit 2.0.5 transpiles source modules to CommonJS before Rspack parses
   // them. The project root is ESM for Node tests, so mark only the temporary
   // SDK source tree as CommonJS to ensure recursive imports are bundled.
@@ -113,16 +131,21 @@ try {
       env: process.versions.electron
         ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
         : process.env,
-      stdio: 'inherit'
+      encoding: 'utf8'
     })
     if (result.error) throw result.error
-    process.exitCode = result.status === null ? 1 : result.status
+    if (result.stdout) process.stdout.write(result.stdout)
+    if (result.stderr) process.stderr.write(result.stderr)
+    const output = `${result.stdout || ''}${result.stderr || ''}`
+    const toolkitFailed = /(build error|missing feature|certification path|fullpackage signature failed|package signature failed)/i.test(output)
+    process.exitCode = result.status === null || toolkitFailed ? 1 : result.status
   }
 } finally {
   writeFileSync(manifestPath, originalManifest, 'utf8')
   writeFileSync(activeEditionPath, originalActiveEdition, 'utf8')
   writeFileSync(activeCommercialModePath, originalActiveCommercialMode, 'utf8')
   writeFileSync(activeLicenseManagerPath, originalActiveLicenseManager, 'utf8')
+  writeFileSync(activeLicenseSecretPath, originalActiveLicenseSecret, 'utf8')
   if (hadSourceModuleType) {
     writeFileSync(sourceModuleTypePath, originalSourceModuleType, 'utf8')
   } else if (existsSync(sourceModuleTypePath)) {

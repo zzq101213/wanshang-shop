@@ -1,18 +1,39 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readProductionLicenseSecret } from '../../scripts/license-secret.mjs'
 
 const toolRoot = dirname(fileURLToPath(import.meta.url))
 const backendPath = resolve(toolRoot, '..', '..', 'src', 'common', 'license', 'seedLicenseBackend.js')
+const secretModulePath = resolve(toolRoot, '..', '..', 'src', 'common', 'license', 'activeLicenseSecret.js')
 const backendSource = readFileSync(backendPath, 'utf8')
-const backendUrl = `data:text/javascript;base64,${Buffer.from(backendSource).toString('base64')}`
+const secretSource = readFileSync(secretModulePath, 'utf8')
+const secretUrl = `data:text/javascript;base64,${Buffer.from(secretSource).toString('base64')}`
+const backendUrl = `data:text/javascript;base64,${Buffer.from(
+  backendSource.replace("'./activeLicenseSecret.js'", `'${secretUrl}'`)
+).toString('base64')}`
 const {
   LICENSE_TYPE,
   LICENSE_VERSION_DOMAIN,
+  createSeedLicenseBackend,
   generateActivationCode,
   normalizeDeviceCode,
   verifyActivationCode
 } = await import(backendUrl)
+
+const externalSecretPath = process.env.WRIST_SHOP_LICENSE_SECRET_FILE
+const externalBackend = externalSecretPath
+  ? createSeedLicenseBackend(
+      readProductionLicenseSecret(externalSecretPath).words,
+      'PRODUCTION_LICENSE_SECRET_V1'
+    )
+  : null
+const generateCode = externalBackend
+  ? externalBackend.generateActivationCode
+  : generateActivationCode
+const verifyCode = externalBackend
+  ? externalBackend.verifyActivationCode
+  : verifyActivationCode
 
 const USAGE = [
   'Usage: node tools/license-generator/generate-license.mjs WS-XXXX-XXXX',
@@ -43,7 +64,7 @@ function generateSingle(deviceParts, jsonOutput) {
     generationError(normalized)
     return
   }
-  const activation = generateActivationCode(normalized.value)
+  const activation = generateCode(normalized.value)
   if (!activation.ok) {
     generationError(activation)
     return
@@ -66,7 +87,7 @@ function verifySingle(args) {
     usageError()
     return
   }
-  const result = verifyActivationCode(args[1], args[2])
+  const result = verifyCode(args[1], args[2])
   console.log(result.ok ? 'VALID' : 'INVALID')
   if (!result.ok) process.exitCode = 1
 }
@@ -111,7 +132,7 @@ function generateBatch(args) {
       errors.push({ line: index + 1, code: normalized.code })
       continue
     }
-    const activation = generateActivationCode(normalized.value)
+    const activation = generateCode(normalized.value)
     if (!activation.ok) {
       errors.push({ line: index + 1, code: activation.code })
       continue

@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, unlinkSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, unlinkSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
@@ -19,6 +19,11 @@ for (const name of ['vela-interconnect-probe', 'vela-bluetooth-probe', 'vela-cry
     unlinkSync(resolve(releasePath, artifact))
   }
   copyFileSync(sharedIcon, generatedIcon)
+  const probeSources = [
+    resolve(projectRoot, 'src', 'app.ux'),
+    resolve(projectRoot, 'src', 'pages', 'index', 'index.ux')
+  ]
+  for (const source of probeSources) renameSync(`${source}.probe`, source)
 
   try {
     const builder = new VelaUxBuilder()
@@ -34,6 +39,9 @@ for (const name of ['vela-interconnect-probe', 'vela-bluetooth-probe', 'vela-cry
     if (artifacts.length !== 1) throw new Error(`${name} did not produce exactly one RPK`)
     console.log(resolve(releasePath, artifacts[0]))
   } finally {
+    for (const source of probeSources) {
+      if (existsSync(source)) renameSync(source, `${source}.probe`)
+    }
     if (existsSync(generatedIcon)) unlinkSync(generatedIcon)
   }
 }

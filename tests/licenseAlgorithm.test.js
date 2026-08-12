@@ -9,6 +9,7 @@ import {
   DEVICE_CODE_HMAC_DOMAIN,
   LICENSE_HMAC_DOMAIN,
   LICENSE_VERSION_DOMAIN,
+  createSeedLicenseBackend,
   generateActivationCode,
   generateDeviceCode,
   normalizeActivationCode,
@@ -88,6 +89,27 @@ test('permanent full license domain is independent from game versions', () => {
       true
     )
   }
+})
+
+test('license secret rotation never changes DEVICE_CODE_V1 output', () => {
+  const originalDevice = generateDeviceCode(RAW_DEVICE_A)
+  const productionBackend = createSeedLicenseBackend([
+    0x10203040, 0x50607080, 0x90a0b0c0, 0xd0e0f001,
+    0x12345678, 0x9abcdef0, 0x0fedcba9, 0x87654321
+  ], 'PRODUCTION_LICENSE_SECRET_V1')
+  const productionDevice = productionBackend.generateDeviceCode(RAW_DEVICE_A)
+  assert.deepEqual(productionDevice, originalDevice)
+
+  const developmentActivation = generateActivationCode(originalDevice.value)
+  const productionActivation = productionBackend.generateActivationCode(originalDevice.value)
+  assert.equal(developmentActivation.ok, true)
+  assert.equal(productionActivation.ok, true)
+  assert.notEqual(productionActivation.value, developmentActivation.value)
+  assert.equal(
+    productionBackend.verifyActivationCode(originalDevice.value, productionActivation.value).ok,
+    true
+  )
+  assert.equal(verifyActivationCode(originalDevice.value, productionActivation.value).ok, false)
 })
 
 test('seller CLI output matches shared test vectors', () => {

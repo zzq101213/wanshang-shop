@@ -31,6 +31,9 @@ Scope: Phase B2 commercial release only. This checklist does not authorize M4 wo
 
 ## RPK release gate
 
+- [x] `SYMMETRIC DRM RISK: ACCEPTED FOR V1` is recorded as an architectural decision, not an implementation P0.
+- [ ] `SELLER TOOL LEAK: MUST PASS` for the exact release artifact.
+
 - [ ] Audit the exact release candidate, not a filename alias or a stale debug artifact.
 - [ ] `audit-rpk.mjs` prints `SELLER-TOOL LEAKAGE AUDIT: PASS`.
 - [ ] `audit-rpk.mjs` prints `RPK CONTENT AUDIT: PASS`.
@@ -41,6 +44,8 @@ Scope: Phase B2 commercial release only. This checklist does not authorize M4 wo
 - [ ] `tools/`, `tests/`, seller docs, test vectors, `devices.txt`, and `licenses.csv` are absent.
 - [ ] The internal manifest has the intended package, version, versionCode, route, and signing identity.
 - [ ] The production logging policy is reviewed; temporary `logLevel: log` is not retained unintentionally.
+- [ ] A repository-external `PRODUCTION_LICENSE_SECRET_V1` file is supplied to both the seller generator and Release build; its contents are absent from source, docs, logs, and reports.
+- [ ] `DEVICE_CODE_V1` fixed vectors remain unchanged after the License activation secret is replaced.
 - [ ] Final RPK size and SHA-256 are recorded together with the exact source commit.
 
 ## Final manual acceptance
@@ -50,3 +55,9 @@ Scope: Phase B2 commercial release only. This checklist does not authorize M4 wo
 - [ ] License persistence and game-save persistence remain independent.
 - [ ] No new “final commercial RPK” was produced from a stale pre-B2 branch.
 - [ ] Release owner signs off after all unchecked items above are complete.
+
+## Signing material
+
+- [ ] Provide the production RPK private key and certificate as either `sign/private.pem` + `sign/certificate.pem` or the legacy `sign/release/private.pem` + `sign/release/certificate.pem` pair.
+- [ ] Do not use the toolkit development certificate as a production-store signature.
+- [ ] Keep RPK/App signing material separate from `PRODUCTION_LICENSE_SECRET_V1`.
