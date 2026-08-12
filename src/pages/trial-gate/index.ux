@@ -1,11 +1,13 @@
 <template>
   <div class="page">
-    <div class="card">
-      <text class="title">体验版已结束</text>
-      <text class="message">{{message}}</text>
-      <text class="save-note">原有存档不会丢失</text>
-      <input class="activate-button" type="button" value="激活正式版" onclick="activateFull" />
-      <input class="home-button" type="button" value="返回主页" onclick="returnHome" />
+    <div class="viewport">
+      <div class="card">
+        <text class="title">体验版已结束</text>
+        <text class="message">{{message}}</text>
+        <text class="save-note">原有存档不会丢失</text>
+        <input class="activate-button" type="button" value="激活正式版" onclick="activateFull" />
+        <input class="home-button" type="button" value="返回主页" onclick="returnHome" />
+      </div>
     </div>
   </div>
 </template>
@@ -43,6 +45,15 @@ export default {
   position: absolute;
   left: 0px;
   top: 0px;
+  background-color: #fff4d6;
+}
+
+.viewport {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 336px;
+  height: 480px;
   flex-direction: column;
   justify-content: center;
   align-items: center;
