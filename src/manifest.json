@@ -33,12 +33,15 @@
     "designWidth": 336
   },
   "router": {
-    "entry": "pages/device-diagnostic",
+    "entry": "pages/home",
     "pages": {
       "pages/device-diagnostic": {
         "component": "index"
       },
       "pages/activation": {
+        "component": "index"
+      },
+      "pages/trial-gate": {
         "component": "index"
       },
       "pages/home": {

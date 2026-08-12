@@ -7,6 +7,7 @@ const appBundlePath = resolve(projectRoot, 'build', 'app.js')
 const homeBundlePath = resolve(projectRoot, 'build', 'pages', 'home', 'index.js')
 const diagnosticBundlePath = resolve(projectRoot, 'build', 'pages', 'device-diagnostic', 'index.js')
 const activationBundlePath = resolve(projectRoot, 'build', 'pages', 'activation', 'index.js')
+const trialGateBundlePath = resolve(projectRoot, 'build', 'pages', 'trial-gate', 'index.js')
 const startupActivationCode = process.env.WRIST_SHOP_STARTUP_ACTIVATION_CODE || 'AT7N-G8ED-VXZ8'
 const compactStartupActivationCode = startupActivationCode.replace(/-/g, '')
 
@@ -18,13 +19,15 @@ const hasDiagnosticBundle = await access(diagnosticBundlePath).then(
 await Promise.all([
   access(appBundlePath),
   access(homeBundlePath),
-  access(activationBundlePath)
+  access(activationBundlePath),
+  access(trialGateBundlePath)
 ])
 
 const storage = new Map()
 let storageReadFailure = false
 let storageWriteFailureKey = ''
 let deviceIdAvailable = true
+let deviceIdCalls = 0
 const routerActions = []
 const systemModules = {
   '@app-module/system.storage': {
@@ -54,6 +57,7 @@ const systemModules = {
   },
   '@app-module/system.device': {
     getDeviceId(options) {
+      deviceIdCalls += 1
       if (!deviceIdAvailable) {
         options.fail('forced device failure', 3)
         return
@@ -118,10 +122,10 @@ const waitFor = async (predicate, message, timeoutMs = 1000) => {
   }
 }
 
-const createReadyApp = async (label) => {
+const createReadyApp = async (label, options = {}) => {
   storageReadFailure = false
   storageWriteFailureKey = ''
-  deviceIdAvailable = true
+  if (!options.preserveDeviceAvailability) deviceIdAvailable = true
   const app = await loadBundle(appBundlePath, `commercial-app-${label}`)
   app.onCreate.call(app)
   const boot = await app.whenReady.call(app)
@@ -129,22 +133,14 @@ const createReadyApp = async (label) => {
   return app
 }
 
-const loadGatePage = async (app, label) => {
-  const page = await loadBundle(
-    hasDiagnosticBundle ? diagnosticBundlePath : activationBundlePath,
-    `${hasDiagnosticBundle ? 'diagnostic' : 'activation'}-${label}`
-  )
+const loadHomePage = async (app, label) => {
+  const page = await loadBundle(homeBundlePath, `home-${label}`)
   page.$app = { $def: app }
   page.onShow.call(page)
+  await app.whenEntitlementReady.call(app)
+  page.refresh.call(page)
   return page
 }
-
-const waitForGateDevice = (page, label) => waitFor(
-  () => hasDiagnosticBundle
-    ? page.deviceReady || page.deviceApiStatus === 'FAIL'
-    : page.deviceReady || (!page.loadingDevice && page.statusClass === 'failed'),
-  `${label}: gate lifecycle did not settle`
-)
 
 try {
   const scenarios = [
@@ -182,44 +178,24 @@ try {
 
   storage.clear()
   routerActions.length = 0
+  deviceIdCalls = 0
   const inactiveApp = await createReadyApp('inactive')
-  const inactiveDiagnostic = await loadGatePage(inactiveApp, 'inactive')
-  await waitForGateDevice(inactiveDiagnostic, 'inactive')
-  expect(
-    inactiveDiagnostic.deviceCode === 'WS-4CPM-G9YE',
-    `inactive: device code mismatch (${JSON.stringify({
-      deviceCode: inactiveDiagnostic.deviceCode,
-      deviceApiStatus: inactiveDiagnostic.deviceApiStatus,
-      errorMessage: inactiveDiagnostic.errorMessage,
-      rawDeviceIdLength: inactiveDiagnostic.rawDeviceIdLength
-    })})`
-  )
-  expect(routerActions.length === 0, 'inactive: gate bypassed to another page')
-  if (hasDiagnosticBundle) {
-    expect(inactiveDiagnostic.showContinueButton === true, 'inactive: continue action missing')
-    inactiveDiagnostic.continueVerification.call(inactiveDiagnostic)
-    expect(
-      routerActions.length === 1 &&
-        routerActions[0].method === 'replace' &&
-        routerActions[0].uri === '/pages/activation',
-      'inactive: continue did not replace diagnostic with activation'
-    )
-  }
+  const inactiveHome = await loadHomePage(inactiveApp, 'inactive')
+  expect(inactiveHome.licenseMode === 'TRIAL', 'inactive: HOME did not enter TRIAL mode')
+  expect(deviceIdCalls === 0, 'inactive: startup called the device API')
+  expect(routerActions.length === 0, 'inactive: startup forced another page')
 
   storage.clear()
   routerActions.length = 0
-  const activeApp = await createReadyApp('active')
-  const activated = await activeApp.licenseManager.activate(startupActivationCode)
+  const activationSeedApp = await createReadyApp('active-seed')
+  const activated = await activationSeedApp.licenseManager.activate(startupActivationCode)
   expect(activated.ok === true, 'active: fixture activation failed')
-  const activeDiagnostic = await loadGatePage(activeApp, 'active')
-  await waitFor(
-    () => routerActions.length > 0 || activeDiagnostic.deviceApiStatus === 'FAIL',
-    'active: diagnostic lifecycle did not settle'
-  )
-  expect(
-    routerActions.length === 1 && routerActions[0].uri === '/pages/home',
-    'active: cold start did not replace gate with home'
-  )
+  deviceIdCalls = 0
+  const activeApp = await createReadyApp('active-restart')
+  const activeHome = await loadHomePage(activeApp, 'active')
+  expect(activeHome.licenseMode === 'FULL', 'active: cold start did not restore FULL mode')
+  expect(deviceIdCalls === 0, 'active: cold start called the device API')
+  expect(routerActions.length === 0, 'active: HOME-first startup redirected unexpectedly')
 
   storage.clear()
   routerActions.length = 0
@@ -265,15 +241,12 @@ try {
   storage.clear()
   storage.set('wrist_shop_license_v1', '{broken')
   routerActions.length = 0
+  deviceIdCalls = 0
   const corruptApp = await createReadyApp('corrupt-license')
-  const corruptDiagnostic = await loadGatePage(corruptApp, 'corrupt')
-  await waitForGateDevice(corruptDiagnostic, 'corrupt license')
-  if (hasDiagnosticBundle) {
-    expect(corruptDiagnostic.showContinueButton === true, 'corrupt license: no recovery action')
-  } else {
-    expect(corruptDiagnostic.deviceReady === true, 'corrupt license: activation recovery missing')
-  }
-  expect(routerActions.length === 0, 'corrupt license: gate failed open')
+  const corruptHome = await loadHomePage(corruptApp, 'corrupt')
+  expect(corruptHome.licenseMode === 'TRIAL', 'corrupt license: HOME did not fail closed to TRIAL')
+  expect(deviceIdCalls === 0, 'corrupt license: startup called the device API')
+  expect(routerActions.length === 0, 'corrupt license: startup redirected unexpectedly')
 
   storage.clear()
   routerActions.length = 0
@@ -294,27 +267,26 @@ try {
 
   storage.clear()
   routerActions.length = 0
-  const unavailableApp = await createReadyApp('device-unavailable')
+  deviceIdCalls = 0
   deviceIdAvailable = false
-  const unavailableDiagnostic = await loadGatePage(unavailableApp, 'unavailable')
-  await waitFor(
-    () => hasDiagnosticBundle
-      ? unavailableDiagnostic.showRetryButton
-      : (!unavailableDiagnostic.loadingDevice && unavailableDiagnostic.statusClass === 'failed'),
-    'device unavailable: gate lifecycle did not settle'
-  )
-  if (hasDiagnosticBundle) {
-    expect(unavailableDiagnostic.showRetryButton === true, 'device unavailable: retry missing')
-  } else {
-    expect(unavailableDiagnostic.deviceReady === false, 'device unavailable: activation failed open')
-  }
-  expect(routerActions.length === 0, 'device unavailable: gate failed open')
+  const unavailableApp = await createReadyApp('device-unavailable', {
+    preserveDeviceAvailability: true
+  })
+  const unavailableHome = await loadHomePage(unavailableApp, 'unavailable')
+  expect(unavailableHome.licenseMode === 'TRIAL', 'device unavailable: startup did not enter TRIAL')
+  expect(deviceIdCalls === 0, 'device unavailable: startup touched the unavailable device API')
+  expect(routerActions.length === 0, 'device unavailable: startup redirected unexpectedly')
   deviceIdAvailable = true
 
+  const trialGatePage = await loadBundle(trialGateBundlePath, 'trial-gate')
+  trialGatePage.$app = { $def: unavailableApp }
+  trialGatePage.onShow.call(trialGatePage)
+  expect(typeof trialGatePage.message === 'string' && trialGatePage.message.length > 0, 'trial gate: message missing')
+
   console.log(
-    `STARTUP_BUNDLE_OK gate=${hasDiagnosticBundle ? 'diagnostic' : 'activation'} scenarios=${scenarios.map((item) => item.label).join(',')},` +
+    `STARTUP_BUNDLE_OK entry=home scenarios=${scenarios.map((item) => item.label).join(',')},` +
     'license-inactive,license-active,activation,save-license-isolation,corrupt-license,' +
-    'license-write-failure,device-unavailable'
+    'license-write-failure,device-unavailable,trial-gate'
   )
 } catch (error) {
   console.error(`STARTUP_BUNDLE_FAILED ${error.name}: ${error.message}`)

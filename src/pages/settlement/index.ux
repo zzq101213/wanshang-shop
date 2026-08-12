@@ -33,6 +33,7 @@ import router from '@system.router'
 import { ROUTES } from '../../constants/routes.js'
 import { challenges } from '../../common/config/challenges.js'
 import { balanceConfig } from '../../common/config/balance.js'
+import { canContinueAfterSettlement } from '../../common/license/trialGate.js'
 
 export default {
   private: {
@@ -146,6 +147,11 @@ export default {
   },
 
   async continueGame() {
+    const state = this.$app.$def.game.getState()
+    if (!canContinueAfterSettlement(state, this.$app.$def.getEntitlement())) {
+      router.push({ uri: ROUTES.TRIAL_GATE })
+      return
+    }
     const result = await this.$app.$def.game.continueAfterSettlement()
     if (!result.ok) {
       this.errorMessage = result.message

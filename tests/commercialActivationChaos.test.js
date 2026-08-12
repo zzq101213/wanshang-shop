@@ -523,7 +523,7 @@ test('duplicate and contradictory device callbacks settle the provider exactly o
   await assert.rejects(secondResultPromise, /device\.getDeviceId 403/)
 })
 
-test('the commercial entry wires one license-gated navigation site', () => {
+test('the commercial entry is HOME-first and never auto-navigates to Activation', () => {
   const manifest = JSON.parse(
     readFileSync(new URL('../src/manifest.json', import.meta.url), 'utf8')
   )
@@ -531,21 +531,12 @@ test('the commercial entry wires one license-gated navigation site', () => {
     new URL(`../src/${manifest.router.entry}/index.ux`, import.meta.url),
     'utf8'
   )
-  const navigationCalls = entrySource.match(/\brouter\.(?:replace|push)\s*\(/g) || []
-
-  assert.equal(
-    /resolveLicenseDestination/.test(entrySource),
-    true,
-    'the commercial entry does not consult the license gate'
-  )
-  assert.equal(
-    /getLicenseStatus/.test(entrySource),
-    true,
-    'the commercial entry does not read persisted license status'
-  )
-  assert.equal(
-    navigationCalls.length,
-    1,
-    'the entry must funnel HOME/Activation routing through one guarded navigation call site'
-  )
+  assert.equal(manifest.router.entry, 'pages/home')
+  assert.match(entrySource, /openLicense/)
+  assert.match(entrySource, /ROUTES\.ACTIVATION/)
+  assert.doesNotMatch(entrySource, /resolveLicenseDestination/)
+  assert.doesNotMatch(entrySource, /getLicenseStatus/)
+  const onShowBody = entrySource.match(/onShow\s*\([^)]*\)\s*\{([\s\S]*?)\n\s*\},/)
+  assert.ok(onShowBody)
+  assert.doesNotMatch(onShowBody[1], /ROUTES\.ACTIVATION/)
 })

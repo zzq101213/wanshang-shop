@@ -15,9 +15,10 @@ test('commercial manifest declares the real device API and permission', () => {
     manifest.permissions.some((item) => item.name === 'hapjs.permission.DEVICE_INFO'),
     true
   )
-  assert.equal(manifest.router.entry, 'pages/device-diagnostic')
+  assert.equal(manifest.router.entry, 'pages/home')
   assert.equal(manifest.router.pages['pages/device-diagnostic'].component, 'index')
   assert.equal(manifest.router.pages['pages/activation'].component, 'index')
+  assert.equal(manifest.router.pages['pages/trial-gate'].component, 'index')
 })
 
 test('invalid device API results fail closed without fallback identifiers', async () => {
@@ -74,6 +75,8 @@ test('activation page uses licenseManager only and keeps the commercial dev labe
   assert.match(source, /\$app\.\$def\.licenseManager/)
   assert.match(source, /createActivationFlow/)
   assert.match(source, /router\.replace\(\{ uri: ROUTES\.HOME \}\)/)
+  assert.match(source, /returnHome/)
+  assert.match(source, /正式版已激活/)
   assert.doesNotMatch(source, /@system\.device/)
   assert.doesNotMatch(source, /getDeviceId/)
   assert.doesNotMatch(source, /type="text"/)

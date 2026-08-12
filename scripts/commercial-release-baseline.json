@@ -19,7 +19,10 @@
     "src/common/license/activeLicenseSecret.js",
     "src/common/license/",
     "src/pages/activation/",
-    "src/pages/device-diagnostic/"
+    "src/pages/device-diagnostic/",
+    "src/pages/home/",
+    "src/pages/settlement/",
+    "src/pages/trial-gate/"
   ],
   "frozenProductionPrefixes": [
     "src/common/config/",

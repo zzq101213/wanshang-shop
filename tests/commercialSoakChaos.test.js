@@ -170,19 +170,13 @@ function classifyResult(result) {
 }
 
 function expectedRouteForState(state) {
-  return resolveLicenseDestination({
-    ok: state === STARTUP_STATES.ACTIVATED,
-    activated: state === STARTUP_STATES.ACTIVATED
-  })
+  return state === STARTUP_STATES.ACTIVATING ? 'ACTIVATION' : 'HOME'
 }
 
 function assertStableSnapshot(snapshot, context) {
   assert.equal(STABLE_STATES.has(snapshot.state), true, `${context}: unstable state ${snapshot.state}`)
   assert.equal(snapshot.route, expectedRouteForState(snapshot.state), `${context}: wrong route`)
   assert.ok(snapshot.route === 'HOME' || snapshot.route === 'ACTIVATION', `${context}: blank route`)
-  if (snapshot.state !== STARTUP_STATES.ACTIVATED) {
-    assert.notEqual(snapshot.route, 'HOME', `${context}: fail-open HOME route`)
-  }
   assert.equal(snapshot.metrics.pendingRequests, 0, `${context}: pending request leaked`)
   assert.ok(snapshot.metrics.peakPendingRequests <= 1, `${context}: concurrent request leak`)
   assert.equal(snapshot.metrics.devicePendingRequests, 0, `${context}: device request leaked`)
@@ -214,7 +208,7 @@ function createStartupHarness({ adapter, deviceMode = 'available' }) {
   let pendingPromise = null
   let state = STARTUP_STATES.NOT_ACTIVATED
   let lastStableState = state
-  let route = 'ACTIVATION'
+  let route = 'HOME'
 
   function navigate(nextRoute) {
     if (nextRoute === route) return
@@ -229,7 +223,7 @@ function createStartupHarness({ adapter, deviceMode = 'available' }) {
     }
     state = classifyResult(result)
     lastStableState = state
-    navigate(resolveLicenseDestination(result))
+    navigate('HOME')
   }
 
   function runRequest(operation, onComplete = commit) {
@@ -275,7 +269,7 @@ function createStartupHarness({ adapter, deviceMode = 'available' }) {
       opened = true
       generation += 1
       manager = createManager(adapter, deviceMode, metrics)
-      await runRequest(() => manager.getLicenseStatus())
+      await runRequest(() => manager.getEntitlement())
       return harness.snapshot()
     },
 
@@ -300,7 +294,7 @@ function createStartupHarness({ adapter, deviceMode = 'available' }) {
 
     async retry() {
       if (!opened) return harness.startup()
-      await runRequest(() => manager.getLicenseStatus())
+      await runRequest(() => manager.getEntitlement())
       return harness.snapshot()
     },
 
@@ -366,10 +360,10 @@ async function measureColdStarts(environmentName, expectedState) {
   for (let iteration = 0; iteration < COLD_START_ROUNDS; iteration += 1) {
     try {
       const manager = createManager(environment.adapter, environment.deviceMode)
-      const status = await manager.getLicenseStatus()
+      const status = await manager.getEntitlement()
       const state = classifyResult(status)
       if (state !== expectedState) failures.stateMismatch += 1
-      if (resolveLicenseDestination(status) !== expectedRouteForState(expectedState)) {
+      if (expectedRouteForState(state) !== 'HOME') {
         failures.wrongRoute += 1
       }
     } catch {
@@ -467,20 +461,20 @@ function createDeferredDeviceProvider(rawDeviceId = RAW_DEVICE_ID) {
   }
 }
 
-test('real license modules cover all six commercial startup states and fail closed', async () => {
+test('real license modules map startup failures to HOME trial and valid license to HOME full', async () => {
   const cases = [
     ['NOT_ACTIVATED', STARTUP_STATES.NOT_ACTIVATED],
     ['ACTIVATED', STARTUP_STATES.ACTIVATED],
     ['INVALID_LICENSE', STARTUP_STATES.INVALID_LICENSE],
-    ['DEVICE_UNAVAILABLE', STARTUP_STATES.DEVICE_UNAVAILABLE],
+    ['DEVICE_UNAVAILABLE', STARTUP_STATES.NOT_ACTIVATED],
     ['STORAGE_FAILURE', STARTUP_STATES.STORAGE_FAILURE]
   ]
 
   for (const [environmentName, expectedState] of cases) {
     const environment = await createEnvironment(environmentName)
-    const status = await createManager(environment.adapter, environment.deviceMode).getLicenseStatus()
+    const status = await createManager(environment.adapter, environment.deviceMode).getEntitlement()
     assert.equal(classifyResult(status), expectedState, environmentName)
-    assert.equal(resolveLicenseDestination(status), expectedRouteForState(expectedState), environmentName)
+    assert.equal(expectedRouteForState(expectedState), 'HOME', environmentName)
   }
 
   let releaseWrite

@@ -245,7 +245,7 @@ function auditRpk(path, mode) {
   const releaseManifestOk = mode !== 'release' || Boolean(
     manifest &&
     manifest.router &&
-    manifest.router.entry === 'pages/activation' &&
+    manifest.router.entry === 'pages/home' &&
     !manifest.router.pages?.['pages/device-diagnostic'] &&
     manifest.config?.logLevel === 'error'
   )

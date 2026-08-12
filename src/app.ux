@@ -9,6 +9,7 @@ import { activeEditionConfig } from './common/config/activeEdition.js'
 import { createDeviceIdentityService } from './common/license/deviceIdentityService.js'
 import { createActiveLicenseManager } from './common/license/activeLicenseManager.js'
 import { createVelaDeviceIdProvider } from './common/license/velaDeviceIdProvider.js'
+import { createTrialEntitlement } from './common/license/entitlement.js'
 
 console.info('[wrist-shop:start] app module loaded')
 
@@ -30,6 +31,8 @@ export default {
   game,
   lifecycle,
   licenseManager,
+  entitlement: createTrialEntitlement(),
+  entitlementPromise: null,
   bootPromise: null,
 
   onCreate() {
@@ -42,6 +45,7 @@ export default {
         cause: String(error && error.message ? error.message : error)
       }
     })
+    this.entitlementPromise = this.refreshEntitlement()
     this.bootPromise.then((result) => {
       if (result.ok) {
         console.info('[wrist-shop:start] app boot ready')
@@ -71,6 +75,27 @@ export default {
 
   whenReady() {
     return this.bootPromise || Promise.resolve({ ok: true })
+  },
+
+  getEntitlement() {
+    return { ...this.entitlement }
+  },
+
+  refreshEntitlement() {
+    const pending = licenseManager.getEntitlement().catch(() => {
+      return createTrialEntitlement('LICENSE_ENTITLEMENT_UNAVAILABLE')
+    }).then((entitlement) => {
+      this.entitlement = entitlement && entitlement.mode
+        ? entitlement
+        : createTrialEntitlement('LICENSE_ENTITLEMENT_INVALID')
+      return this.getEntitlement()
+    })
+    this.entitlementPromise = pending
+    return pending
+  },
+
+  whenEntitlementReady() {
+    return this.entitlementPromise || Promise.resolve(this.getEntitlement())
   }
 }
 </script>

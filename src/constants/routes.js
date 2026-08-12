@@ -9,7 +9,8 @@ export const ROUTES = Object.freeze({
   SETTINGS: '/pages/settings',
   FULL_VERSION_INFO: '/pages/full-version-info',
   DEVICE_DIAGNOSTIC: '/pages/device-diagnostic',
-  ACTIVATION: '/pages/activation'
+  ACTIVATION: '/pages/activation',
+  TRIAL_GATE: '/pages/trial-gate'
 })
 
 export function getRouteForPhase(phase) {

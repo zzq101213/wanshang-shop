@@ -49,7 +49,7 @@ const manifest = JSON.parse(originalManifest)
 manifest.package = selected.packageName
 manifest.name = selected.displayName
 if (commercialMode === 'release') {
-  manifest.router.entry = 'pages/activation'
+  manifest.router.entry = 'pages/home'
   delete manifest.router.pages['pages/device-diagnostic']
   manifest.config.logLevel = 'error'
 }

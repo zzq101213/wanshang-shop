@@ -12,7 +12,7 @@
 
     <text class="code-display">{{codeDisplay}}</text>
 
-    <div class="keypad" if="{{deviceReady}}">
+    <div class="keypad" if="{{deviceReady && !alreadyActivated}}">
       <div class="key-row">
         <input class="key" type="button" value="2" onclick="appendSymbol('2')" />
         <input class="key" type="button" value="3" onclick="appendSymbol('3')" />
@@ -55,12 +55,13 @@
       </div>
     </div>
 
-    <div class="bottom-row" if="{{deviceReady}}">
+    <div class="bottom-row" if="{{deviceReady && !alreadyActivated}}">
       <input class="clear-button" type="button" value="清空" onclick="clearInput" />
       <input class="activate-button" type="button" value="{{activateLabel}}" onclick="activateLicense" />
     </div>
     <input class="retry-device" if="{{!deviceReady}}" type="button" value="重试设备码" onclick="loadLicenseStatus" />
     <text class="status {{statusClass}}">{{statusMessage}}</text>
+    <input class="home-button" type="button" value="返回主页" onclick="returnHome" />
     </div>
   </div>
 </template>
@@ -69,6 +70,7 @@
 import router from '@system.router'
 import { createActivationFlow } from '../../common/license/activationFlow.js'
 import { COMMERCIAL_DEV_LABEL } from '../../common/config/activeCommercialMode.js'
+import { LICENSE_MODE } from '../../common/license/entitlement.js'
 import { ROUTES } from '../../constants/routes.js'
 
 function formatPartialCode(compact) {
@@ -94,7 +96,8 @@ export default {
     navigationTimer: null,
     activationFlow: null,
     sessionGeneration: 0,
-    destroyed: false
+    destroyed: false,
+    alreadyActivated: false
   },
 
   onShow() {
@@ -106,7 +109,7 @@ export default {
       licenseManager: this.$app.$def.licenseManager,
       onActivated: (status) => this.handleActivated(status, sessionGeneration)
     })
-    return this.loadLicenseStatus(sessionGeneration)
+    return this.loadEntitlement(sessionGeneration)
   },
 
   onDestroy() {
@@ -123,6 +126,23 @@ export default {
     return !this.destroyed && generation === this.sessionGeneration
   },
 
+  async loadEntitlement(generation) {
+    const entitlement = await this.$app.$def.refreshEntitlement()
+    if (!this.isSessionCurrent(generation)) return
+    if (entitlement.mode === LICENSE_MODE.FULL) {
+      this.deviceCode = entitlement.deviceCode || '--'
+      this.deviceReady = true
+      this.alreadyActivated = true
+      this.compactCode = ''
+      this.codeDisplay = '永久授权'
+      this.activateLabel = '已激活'
+      this.statusMessage = '正式版已激活'
+      this.statusClass = 'ready'
+      return
+    }
+    return this.loadLicenseStatus(generation)
+  },
+
   async loadLicenseStatus(generation = this.sessionGeneration) {
     if (this.loadingDevice || this.activating || this.navigationLocked) return
     this.loadingDevice = true
@@ -137,7 +157,12 @@ export default {
     if (status && status.activated === true && status.ok === true) {
       this.deviceCode = status.deviceCode
       this.deviceReady = true
-      this.handleActivated()
+      this.alreadyActivated = true
+      this.compactCode = ''
+      this.codeDisplay = '永久授权'
+      this.activateLabel = '已激活'
+      this.statusMessage = '正式版已激活'
+      this.statusClass = 'ready'
       return
     }
     if (!status || !status.deviceCode) {
@@ -175,7 +200,7 @@ export default {
   },
 
   async activateLicense() {
-    if (!this.deviceReady || this.activating || this.navigationLocked) return
+    if (this.alreadyActivated || !this.deviceReady || this.activating || this.navigationLocked) return
     if (!this.compactCode) {
       this.statusMessage = '请输入激活码'
       this.statusClass = 'failed'
@@ -223,8 +248,17 @@ export default {
     this.activateLabel = '已激活'
     this.navigationTimer = setTimeout(() => {
       if (!this.isSessionCurrent(generation)) return
-      router.replace({ uri: ROUTES.HOME })
+      this.$app.$def.refreshEntitlement().then(() => {
+        if (!this.isSessionCurrent(generation)) return
+        router.replace({ uri: ROUTES.HOME })
+      })
     }, 600)
+  },
+
+  returnHome() {
+    if (this.activating || this.navigationLocked) return
+    this.navigationLocked = true
+    router.replace({ uri: ROUTES.HOME })
   }
 }
 </script>
@@ -386,6 +420,16 @@ export default {
   margin-top: 3px;
   font-size: 14px;
   text-align: center;
+}
+
+.home-button {
+  width: 150px;
+  height: 30px;
+  margin-top: 1px;
+  border-radius: 15px;
+  color: #8b5a2b;
+  font-size: 13px;
+  background-color: #fff0d2;
 }
 
 .pending {

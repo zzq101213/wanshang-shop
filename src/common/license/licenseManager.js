@@ -1,5 +1,9 @@
 import { DEFAULT_LICENSE_OPERATION_TIMEOUT_MS, runAsyncOperation } from './asyncOperation.js'
 import { createLicenseStorage } from './licenseStorage.js'
+import {
+  createFullEntitlement,
+  createTrialEntitlement
+} from './entitlement.js'
 import { normalizeActivationCode, seedLicenseBackend } from './seedLicenseBackend.js'
 
 const LICENSE_SCHEMA_VERSION = 1
@@ -112,6 +116,24 @@ export function createLicenseManager(options) {
     }
   }
 
+  // Startup entitlement is intentionally storage-only. Device identity remains
+  // an explicit Activation-page concern, so an unavailable device API can never
+  // prevent the game from opening in trial mode.
+  async function getEntitlement() {
+    const loaded = await storage.load()
+    if (!loaded.ok) return createTrialEntitlement(loaded.code)
+    if (!loaded.value) return createTrialEntitlement()
+
+    const recordValidation = validateRecord(loaded.value, backend)
+    if (!recordValidation.ok) return createTrialEntitlement(recordValidation.code)
+    const verified = backend.verifyActivationCode(
+      loaded.value.deviceCode,
+      loaded.value.activationCode
+    )
+    if (!verified.ok) return createTrialEntitlement(verified.code)
+    return createFullEntitlement(loaded.value)
+  }
+
   function activeValue(record) {
     return {
       ok: true,
@@ -193,6 +215,7 @@ export function createLicenseManager(options) {
 
   return {
     getDeviceCode,
+    getEntitlement,
 
     async isActivated() {
       const status = await getLicenseStatus()

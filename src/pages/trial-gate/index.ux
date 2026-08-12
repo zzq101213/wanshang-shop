@@ -1,0 +1,105 @@
+<template>
+  <div class="page">
+    <div class="card">
+      <text class="title">体验版已结束</text>
+      <text class="message">{{message}}</text>
+      <text class="save-note">原有存档不会丢失</text>
+      <input class="activate-button" type="button" value="激活正式版" onclick="activateFull" />
+      <input class="home-button" type="button" value="返回主页" onclick="returnHome" />
+    </div>
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+import { ROUTES } from '../../constants/routes.js'
+
+export default {
+  private: {
+    message: '你已完成前 3 天经营体验。\n激活正式版即可继续经营，\n当前存档会完整保留。'
+  },
+
+  onShow() {
+    const state = this.$app.$def.game.getState()
+    if (state.day > 4 || (state.day >= 4 && state.phase !== 'SETTLEMENT')) {
+      this.message = '当前进度属于正式版内容。\n激活正式版后可继续，\n原有存档不会丢失。'
+    }
+  },
+
+  activateFull() {
+    router.push({ uri: ROUTES.ACTIVATION })
+  },
+
+  returnHome() {
+    router.replace({ uri: ROUTES.HOME })
+  }
+}
+</script>
+
+<style>
+.page {
+  width: 336px;
+  height: 480px;
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background-color: #fff4d6;
+}
+
+.card {
+  width: 280px;
+  height: 330px;
+  border-width: 2px;
+  border-color: #e7d8c7;
+  border-radius: 24px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #fffdf8;
+}
+
+.title {
+  width: 260px;
+  height: 46px;
+  color: #d97825;
+  font-size: 25px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.message {
+  width: 258px;
+  height: 105px;
+  margin-top: 12px;
+  color: #6b5b4d;
+  font-size: 16px;
+  text-align: center;
+}
+
+.save-note {
+  width: 258px;
+  height: 28px;
+  color: #397d75;
+  font-size: 14px;
+  text-align: center;
+}
+
+.activate-button, .home-button {
+  width: 252px;
+  height: 48px;
+  margin-top: 8px;
+  border-radius: 20px;
+  color: #ffffff;
+  font-size: 17px;
+}
+
+.activate-button {
+  background-color: #ffa94d;
+}
+
+.home-button {
+  background-color: #67c7c0;
+}
+</style>
