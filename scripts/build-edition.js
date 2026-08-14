@@ -86,7 +86,14 @@ const activeLicenseSecretSource = commercialMode === 'release'
       process.env.WRIST_SHOP_LICENSE_SECRET_FILE
     ))
   : originalActiveLicenseSecret
-const gitResult = spawnSync('git', ['rev-parse', 'HEAD'], {
+const gitResult = spawnSync('git', [
+  '-c',
+  `safe.directory=${projectRoot}`,
+  '-C',
+  projectRoot,
+  'rev-parse',
+  'HEAD'
+], {
   cwd: projectRoot,
   encoding: 'utf8'
 })
