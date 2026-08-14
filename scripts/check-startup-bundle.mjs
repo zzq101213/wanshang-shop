@@ -21,6 +21,12 @@ const productionVector = {
 const productionVectorValues = Object.values(productionVector)
 const productionVectorConfigured = productionVectorValues.some(Boolean)
 const productionVectorComplete = productionVectorValues.every(Boolean)
+if (productionVectorConfigured && !productionVectorComplete) {
+  throw new Error('production verifier vector incomplete')
+}
+if (startupRpkPath && !productionVectorComplete) {
+  throw new Error('RPK startup check requires a complete production verifier vector')
+}
 const packedEntries = startupRpkPath
   ? parseZipEntries(await readFile(startupRpkPath))
   : null
@@ -184,12 +190,6 @@ const loadHomePage = async (app, label) => {
 }
 
 try {
-  if (productionVectorConfigured && !productionVectorComplete) {
-    throw new Error('production verifier vector incomplete')
-  }
-  if (startupRpkPath && !productionVectorComplete) {
-    throw new Error('RPK startup check requires a complete production verifier vector')
-  }
   const scenarios = [
     { label: 'empty-save', value: null, expectedCode: null, readFailure: false },
     { label: 'malformed-save', value: '{broken', expectedCode: 'INVALID_SAVE_DATA', readFailure: false },
