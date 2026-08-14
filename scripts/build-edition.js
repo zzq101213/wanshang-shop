@@ -35,6 +35,7 @@ const activeEditionPath = join(projectRoot, 'src', 'common', 'config', 'activeEd
 const activeCommercialModePath = join(projectRoot, 'src', 'common', 'config', 'activeCommercialMode.js')
 const activeLicenseManagerPath = join(projectRoot, 'src', 'common', 'license', 'activeLicenseManager.js')
 const activeLicenseSecretPath = join(projectRoot, 'src', 'common', 'license', 'activeLicenseSecret.js')
+const buildProvenancePath = join(projectRoot, 'src', 'common', 'config', 'buildProvenance.js')
 const routesPath = join(projectRoot, 'src', 'constants', 'routes.js')
 const sourceModuleTypePath = join(projectRoot, 'src', 'package.json')
 const originalManifest = readFileSync(manifestPath, 'utf8')
@@ -42,6 +43,7 @@ const originalActiveEdition = readFileSync(activeEditionPath, 'utf8')
 const originalActiveCommercialMode = readFileSync(activeCommercialModePath, 'utf8')
 const originalActiveLicenseManager = readFileSync(activeLicenseManagerPath, 'utf8')
 const originalActiveLicenseSecret = readFileSync(activeLicenseSecretPath, 'utf8')
+const originalBuildProvenance = readFileSync(buildProvenancePath, 'utf8')
 const originalRoutes = readFileSync(routesPath, 'utf8')
 const hadSourceModuleType = existsSync(sourceModuleTypePath)
 const originalSourceModuleType = hadSourceModuleType
@@ -84,6 +86,19 @@ const activeLicenseSecretSource = commercialMode === 'release'
       process.env.WRIST_SHOP_LICENSE_SECRET_FILE
     ))
   : originalActiveLicenseSecret
+const gitResult = spawnSync('git', ['rev-parse', 'HEAD'], {
+  cwd: projectRoot,
+  encoding: 'utf8'
+})
+const gitCommit = String(gitResult.stdout || '').trim().toLowerCase()
+if (gitResult.status !== 0 || !/^[0-9a-f]{40}$/.test(gitCommit)) {
+  throw new Error('Unable to resolve the Git commit for build provenance')
+}
+const buildProvenanceSource = [
+  'export const buildProvenanceMarker =',
+  `  'WRIST_SHOP_BUILD_PROVENANCE|gitCommit=${gitCommit}|edition=${selectedId}-${commercialMode}|version=${manifest.versionName}'`,
+  ''
+].join('\n')
 const releaseRoutesSource = originalRoutes.replace(
   /^\s*DEVICE_DIAGNOSTIC:\s*['"][^'"]+['"],?\r?\n/m,
   ''
@@ -100,6 +115,7 @@ try {
   writeFileSync(activeCommercialModePath, activeCommercialModeSource, 'utf8')
   writeFileSync(activeLicenseManagerPath, activeLicenseManagerSource, 'utf8')
   writeFileSync(activeLicenseSecretPath, activeLicenseSecretSource, 'utf8')
+  writeFileSync(buildProvenancePath, buildProvenanceSource, 'utf8')
   if (commercialMode === 'release') writeFileSync(routesPath, releaseRoutesSource, 'utf8')
   // AIoT toolkit 2.0.5 transpiles source modules to CommonJS before Rspack parses
   // them. The project root is ESM for Node tests, so mark only the temporary
@@ -153,6 +169,7 @@ try {
   writeFileSync(activeCommercialModePath, originalActiveCommercialMode, 'utf8')
   writeFileSync(activeLicenseManagerPath, originalActiveLicenseManager, 'utf8')
   writeFileSync(activeLicenseSecretPath, originalActiveLicenseSecret, 'utf8')
+  writeFileSync(buildProvenancePath, originalBuildProvenance, 'utf8')
   writeFileSync(routesPath, originalRoutes, 'utf8')
   if (hadSourceModuleType) {
     writeFileSync(sourceModuleTypePath, originalSourceModuleType, 'utf8')

@@ -58,7 +58,11 @@ export default {
   },
 
   async restart() {
-    await this.$app.$def.game.startNewGame()
+    const result = await this.$app.$def.game.restartGame()
+    if (!result.ok) {
+      router.replace({ uri: ROUTES.HOME })
+      return
+    }
     router.push({ uri: ROUTES.BRIEFING })
   },
 

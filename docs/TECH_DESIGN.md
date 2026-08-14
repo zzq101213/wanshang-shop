@@ -45,6 +45,8 @@
 
 存档键为 `wrist_shop_game_state`、`wrist_shop_settings`、`wrist_shop_session_notice`。自动保存发生在新游戏/每日生成、开始营业、营业完成、结算、升级、下一天、设置修改和结局等关键点，不在 100ms 刷新中写入。
 
+Vela `storage.set` 没有经过验证的取消接口。写入超时只表示应用未在期限内收到确认，不表示底层写入一定失败；因此控制器把它记为 `COMMIT_UNKNOWN`，保留事务后的内存状态并冻结当前会话的全部游戏写入，直到用户重新打开应用并从持久化存档重新建立权威状态。只有明确的写失败才回滚并允许重试。读取结果严格区分 `FOUND`、`NOT_FOUND`、`READ_ERROR` 和 `READ_TIMEOUT`，只有确认 `NOT_FOUND` 才能创建新存档。
+
 进货扣款后保存深拷贝 `businessSnapshot`。BOOT 读取、解析、迁移、补字段和校验；营业中断会恢复快照并转为 `BUSINESS_RESTART`，从完整 45 秒重开且沿用原计划。非法 JSON、未来版本、错误类型或无效快照不会被静默删除，由主页提示用户重新开始。
 
 ## 计时与生命周期

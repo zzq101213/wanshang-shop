@@ -5,9 +5,11 @@ import {
   classifyRpkEntries,
   commonJsAudit,
   devOnlyAudit,
+  extractRpkProvenance,
   frozenCoreAudit,
   parseZipEntries,
   sellerSourceAudit,
+  verifyRpkProvenance,
   versionAudit
 } from '../scripts/commercial-release-gate.mjs'
 
@@ -80,6 +82,23 @@ test('RPK ZIP parser exposes entry names and content without extracting to disk'
   assert.equal(entries[0].data.toString('utf8'), '{"versionCode":44}')
 })
 
+test('RPK provenance binds the packed artifact to one commit, edition, and version', () => {
+  const expected = {
+    gitCommit: '1234567890abcdef1234567890abcdef12345678',
+    edition: 'full-release',
+    version: '1.3.20'
+  }
+  const entries = parseZipEntries(storedZip(
+    'app.js',
+    `WRIST_SHOP_BUILD_PROVENANCE|gitCommit=${expected.gitCommit}|edition=${expected.edition}|version=${expected.version}`
+  ))
+  const provenance = extractRpkProvenance(entries)
+
+  assert.equal(verifyRpkProvenance(provenance, expected), true)
+  assert.equal(verifyRpkProvenance(provenance, { ...expected, gitCommit: '0'.repeat(40) }), false)
+  assert.equal(provenance.markers.length, 1)
+})
+
 test('RPK scanner classifies every packed file by context instead of raw keyword alone', () => {
   const findings = classifyRpkEntries([
     { name: 'assets/opaque.bin', data: Buffer.from('C:\\Users\\Administrator\\Codex\\private') },
@@ -107,6 +126,7 @@ test('generic generator, reset, DEV and DEBUG words do not fail without release-
 test('completed QA and chaos branches map into the intended gate groups', () => {
   const groups = classifyCommercialTests([
     'commercialActivationChaos.test.js',
+    'commercialReleaseBlockerHotfix.test.js',
     'commercialSoakChaos.test.js',
     'commercialStorageChaos.test.js',
     'deviceBindingReport.test.js',
@@ -120,6 +140,7 @@ test('completed QA and chaos branches map into the intended gate groups', () => 
     'licenseSecurityAudit.test.js'
   ])
   assert.deepEqual(groups.commercialFast, [
+    'commercialReleaseBlockerHotfix.test.js',
     'commercialSoakChaos.test.js',
     'commercialStorageChaos.test.js',
     'rpkContentAudit.test.js',

@@ -275,6 +275,47 @@ function parseZipEntries(buffer) {
   return entries
 }
 
+function extractRpkProvenance(entries) {
+  const markerPattern = /WRIST_SHOP_BUILD_PROVENANCE\|gitCommit=([0-9a-f]{40})\|edition=([a-z0-9-]+)\|version=([0-9]+(?:\.[0-9]+){2})/gi
+  const markers = []
+  for (const entry of entries) {
+    if (!entry.data) continue
+    const source = entry.data.toString('latin1')
+    let match = markerPattern.exec(source)
+    while (match) {
+      markers.push({
+        path: entry.name,
+        gitCommit: match[1].toLowerCase(),
+        edition: match[2],
+        version: match[3]
+      })
+      match = markerPattern.exec(source)
+    }
+    markerPattern.lastIndex = 0
+  }
+  const unique = [...new Map(markers.map((item) => [
+    `${item.gitCommit}|${item.edition}|${item.version}`,
+    item
+  ])).values()]
+  return {
+    markers: unique,
+    gitCommit: unique.length === 1 ? unique[0].gitCommit : null,
+    edition: unique.length === 1 ? unique[0].edition : null,
+    version: unique.length === 1 ? unique[0].version : null
+  }
+}
+
+function verifyRpkProvenance(provenance, expected) {
+  return Boolean(
+    provenance &&
+    provenance.markers.length === 1 &&
+    expected &&
+    provenance.gitCommit === String(expected.gitCommit || '').toLowerCase() &&
+    provenance.edition === expected.edition &&
+    provenance.version === expected.version
+  )
+}
+
 const RPK_FINDING_CLASSES = [
   'RELEASE_REQUIRED_RUNTIME',
   'DEV_LEAK',
@@ -340,7 +381,7 @@ function classifyRpkEntries(entries) {
   return findings
 }
 
-function auditRpk(path, mode) {
+function auditRpk(path, mode, expectedProvenance = null) {
   const buffer = readFileSync(path)
   const entries = parseZipEntries(buffer)
   const names = entries.map((entry) => entry.name)
@@ -362,6 +403,15 @@ function auditRpk(path, mode) {
   try { packageJson = packageEntry?.data ? JSON.parse(packageEntry.data.toString('utf8')) : null } catch {}
   const versionOk = Boolean(manifest && manifest.package === baseline.version.package && manifest.versionName === baseline.version.versionName && manifest.versionCode === baseline.version.versionCode)
   const commonJsOk = Boolean(packageJson && packageJson.type === 'commonjs')
+  const provenance = extractRpkProvenance(entries)
+  const provenanceOk = mode !== 'release' || verifyRpkProvenance(
+    provenance,
+    expectedProvenance || {
+      gitCommit: git(['rev-parse', 'HEAD']),
+      edition: 'full-release',
+      version: baseline.version.versionName
+    }
+  )
   const releaseManifestOk = mode !== 'release' || Boolean(
     manifest &&
     manifest.router &&
@@ -370,7 +420,9 @@ function auditRpk(path, mode) {
     manifest.config?.logLevel === 'error'
   )
   const devStatus = releaseBlockers.length ? (mode === 'release' ? 'FAIL' : 'WARN') : 'PASS'
-  const status = !versionOk || !commonJsOk || !releaseManifestOk ? 'FAIL' : devStatus
+  const status = !versionOk || !commonJsOk || !releaseManifestOk || !provenanceOk
+    ? 'FAIL'
+    : devStatus
   return {
     pathCount: names.length,
     entries: names,
@@ -379,6 +431,8 @@ function auditRpk(path, mode) {
     versionOk,
     commonJsOk,
     releaseManifestOk,
+    provenance,
+    provenanceOk,
     symmetricDrmRisk: baseline.symmetricDrmRisk,
     classifiedFindings,
     classificationCounts: countFindingClasses(classifiedFindings),
@@ -529,6 +583,7 @@ function humanReport(report) {
     `artifact: ${report.artifact?.path || 'none'}`,
     `artifact-size: ${report.artifact?.bytes ?? 'n/a'} bytes`,
     `artifact-sha256: ${report.artifact?.sha256 || 'n/a'}`,
+    `artifact-git: ${report.artifact?.embeddedGitCommit || 'n/a'}`,
     `m3-final-preservation: ${report.m3FinalPreservation.status}`,
     '',
     `CODE GATE: ${report.codeGate.status}`,
@@ -546,8 +601,10 @@ export {
   commonJsAudit,
   devOnlyAudit,
   frozenCoreAudit,
+  extractRpkProvenance,
   parseZipEntries,
   sellerSourceAudit,
+  verifyRpkProvenance,
   versionAudit
 }
 
@@ -563,6 +620,7 @@ export async function runGate({ mode, m3FinalArtifact }) {
     'src/manifest.json',
     'src/common/config/activeEdition.js',
     'src/common/config/activeCommercialMode.js',
+    'src/common/config/buildProvenance.js',
     'src/common/license/activeLicenseManager.js',
     'src/common/license/activeLicenseSecret.js',
     'src/constants/routes.js',
@@ -673,13 +731,18 @@ export async function runGate({ mode, m3FinalArtifact }) {
   if (!report.testResults.some((item) => item.id === 'rpk-build')) addStep('rpk-build', 'RPK build', { status: rpkFiles.length ? 'PASS' : 'FAIL' })
   if (rpkFiles.length === 1) {
     const path = rpkFiles[0]
-    const audit = auditRpk(path, mode)
+    const audit = auditRpk(path, mode, {
+      gitCommit: report.git.commit,
+      edition: `full-${mode}`,
+      version: baseline.version.versionName
+    })
     const stat = statSync(path)
     report.artifact = {
       path: relativePath(path),
       bytes: stat.size,
       KiB: Number((stat.size / 1024).toFixed(2)),
       sha256: hashFile(path),
+      embeddedGitCommit: audit.provenance.gitCommit,
       audit,
       signing: mode === 'release' && report.signingGate.status !== 'PASS'
         ? 'CONTENT-RELEASE-RPK — NOT STORE SIGNED'

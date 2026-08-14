@@ -15,24 +15,27 @@
   "approvedCommercialCoreHotfixes": [
     {
       "path": "src/common/core/gameController.js",
-      "reason": "Release blocker: propagate persistence failure and roll back in-memory critical state",
-      "diffSha256": "CE1D3310919A941F34EADE8495A40AE9D8AD44CF0619D27408EFE7965E600A4F"
+      "reason": "Release blocker: distinguish confirmed failure from indeterminate commit, freeze unsafe sessions, and require authoritative load state before new-game writes",
+      "diffSha256": "251EFDB77884EEC5B7922D84643AAFB337FD139375599CE74646B4A8F7B20F11"
     },
     {
       "path": "src/common/services/saveService.js",
-      "reason": "Release blocker: bound game save reads and writes with the shared async timeout primitive",
-      "diffSha256": "F5AFC743FD40181BF75B4EFD18F74F7ADC29174DAC6B58379B97EED7FFB74559"
+      "reason": "Release blocker: expose explicit read states and treat uncancellable write timeout as COMMIT_UNKNOWN",
+      "diffSha256": "F31DC5D362C5E01F94358225598469FCA7386E02A6C6CF85E023F507BA34D085"
     }
   ],
   "productionAllowPrefixes": [
     "src/app.ux",
     "src/manifest.json",
     "src/constants/routes.js",
+    "src/constants/errorCodes.js",
     "src/common/config/activeCommercialMode.js",
+    "src/common/config/buildProvenance.js",
     "src/common/license/activeLicenseSecret.js",
     "src/common/license/",
     "src/pages/activation/",
     "src/pages/device-diagnostic/",
+    "src/pages/ending/index.ux",
     "src/pages/home/",
     "src/pages/settlement/",
     "src/pages/trial-gate/"

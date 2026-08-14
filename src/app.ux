@@ -10,6 +10,7 @@ import { createDeviceIdentityService } from './common/license/deviceIdentityServ
 import { createActiveLicenseManager } from './common/license/activeLicenseManager.js'
 import { createVelaDeviceIdProvider } from './common/license/velaDeviceIdProvider.js'
 import { createTrialEntitlement } from './common/license/entitlement.js'
+import { buildProvenanceMarker } from './common/config/buildProvenance.js'
 
 console.info('[wrist-shop:start] app module loaded')
 
@@ -31,6 +32,7 @@ export default {
   game,
   lifecycle,
   licenseManager,
+  buildProvenanceMarker,
   entitlement: createTrialEntitlement(),
   entitlementPromise: null,
   bootPromise: null,

@@ -17,9 +17,17 @@
       <text class="feedback welcome" if="{{!errorMessage}}">{{welcomeText}}</text>
 
       <div class="menu-panel">
-        <div class="primary-button" onclick="handlePrimary">
+        <div class="primary-button" if="{{!saveUnavailable}}" onclick="handlePrimary">
           <text class="primary-title">{{primaryLabel}}</text>
           <text class="primary-hint">{{primaryHint}}</text>
+        </div>
+        <div class="primary-button" if="{{canRetrySave}}" onclick="retrySaveLoad">
+          <text class="primary-title">重新读取</text>
+          <text class="primary-hint">确认本地存档状态</text>
+        </div>
+        <div class="primary-button locked-button" if="{{saveCommitUnknown}}">
+          <text class="primary-title">请重新打开游戏</text>
+          <text class="primary-hint">等待系统确认存档</text>
         </div>
 
         <div class="secondary-row">
@@ -68,7 +76,11 @@ export default {
     primaryHint: '开启今天的小卖部',
     versionDisplay: '',
     licenseMode: LICENSE_MODE.TRIAL,
-    licenseLabel: '激活正式版'
+    licenseLabel: '激活正式版',
+    saveUnavailable: false,
+    canRetrySave: false,
+    saveCommitUnknown: false,
+    retryingSave: false
   },
 
   onInit() {
@@ -96,8 +108,12 @@ export default {
     const edition = game.getEditionConfig()
     const error = game.getLastError()
     const entitlement = this.$app.$def.getEntitlement()
+    const saveSafety = game.getSaveSafetyStatus()
     console.info('[wrist-shop:start] home refresh')
-    this.hasSave = game.hasSavedGame()
+    this.canRetrySave = saveSafety.canRetryLoad === true
+    this.saveCommitUnknown = saveSafety.commitUnknown === true
+    this.saveUnavailable = this.canRetrySave || this.saveCommitUnknown
+    this.hasSave = this.saveUnavailable ? false : game.hasSavedGame()
     this.errorMessage = error ? error.message : ''
     this.restartArmed = false
     this.restartLabel = '重新开店'
@@ -110,6 +126,13 @@ export default {
     this.licenseLabel = entitlement.mode === LICENSE_MODE.FULL
       ? '正式版 · 已激活'
       : '激活正式版'
+    if (this.saveUnavailable) {
+      this.dayStatus = '存档待确认'
+      this.welcomeText = this.saveCommitUnknown
+        ? '请重新打开游戏'
+        : '请重新读取存档'
+      return
+    }
     if (!this.hasSave) {
       this.primaryLabel = '开始营业'
       this.primaryHint = '开启今天的小卖部'
@@ -147,6 +170,13 @@ export default {
 
   async handlePrimary() {
     const game = this.$app.$def.game
+    const saveSafety = game.getSaveSafetyStatus()
+    if (saveSafety.canRetryLoad || saveSafety.commitUnknown) {
+      this.errorMessage = saveSafety.commitUnknown
+        ? '存档状态需要重新确认，请重新打开游戏。'
+        : '存档读取失败，请重试'
+      return
+    }
     if (!this.hasSave) {
       const result = await game.startNewGame()
       if (!result.ok) {
@@ -162,7 +192,7 @@ export default {
       return
     }
     if (state.phase === 'HOME' && !state.currentDay) {
-      const result = await game.startNewGame()
+      const result = await game.restartGame()
       if (!result.ok) {
         this.errorMessage = result.message
         return
@@ -179,12 +209,21 @@ export default {
       this.restartLabel = '再次点击确认'
       return
     }
-    const result = await this.$app.$def.game.startNewGame()
+    const result = await this.$app.$def.game.restartGame()
     if (!result.ok) {
       this.errorMessage = result.message
       return
     }
     router.push({ uri: ROUTES.BRIEFING })
+  },
+
+  async retrySaveLoad() {
+    if (this.retryingSave) return
+    this.retryingSave = true
+    const result = await this.$app.$def.game.retryLoadGame()
+    this.retryingSave = false
+    if (!result.ok) this.errorMessage = result.message
+    this.refresh()
   },
 
   openRules() {
@@ -309,6 +348,11 @@ export default {
   border-color: #e78b31;
   border-radius: 22px;
   background-color: #ffa94d;
+}
+
+.locked-button {
+  background-color: #9b8f82;
+  border-color: #766d64;
 }
 
 .primary-title {
