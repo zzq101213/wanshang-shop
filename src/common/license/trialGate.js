@@ -2,6 +2,22 @@ import { LICENSE_MODE } from './entitlement.js'
 
 export const TRIAL_MAX_DAY = 3
 
+export const GAMEPLAY_ENTRY = Object.freeze({
+  BRIEFING: 'BRIEFING',
+  STOCKING: 'STOCKING',
+  BUSINESS: 'BUSINESS',
+  BUSINESS_RESTART: 'BUSINESS_RESTART',
+  SETTLEMENT: 'SETTLEMENT'
+})
+
+const GAMEPLAY_ENTRY_IDS = new Set([
+  GAMEPLAY_ENTRY.BRIEFING,
+  GAMEPLAY_ENTRY.STOCKING,
+  GAMEPLAY_ENTRY.BUSINESS,
+  GAMEPLAY_ENTRY.BUSINESS_RESTART,
+  GAMEPLAY_ENTRY.SETTLEMENT
+])
+
 export function canPlayDay(day, entitlement) {
   if (entitlement && entitlement.mode === LICENSE_MODE.FULL) return true
   const normalizedDay = Math.max(1, Math.floor(Number(day) || 1))
@@ -15,4 +31,28 @@ export function requiresFullLicenseForSave(state, entitlement) {
 export function canContinueAfterSettlement(state, entitlement) {
   if (!state) return false
   return canPlayDay((Number(state.day) || 1) + 1, entitlement)
+}
+
+export function guardCommercialGameplayEntry(input) {
+  const context = input || {}
+  if (!GAMEPLAY_ENTRY_IDS.has(context.entryId)) {
+    return {
+      allowed: false,
+      code: 'INVALID_GAMEPLAY_ENTRY'
+    }
+  }
+
+  if (!requiresFullLicenseForSave(context.state, context.entitlement)) {
+    return {
+      allowed: true,
+      entryId: context.entryId
+    }
+  }
+
+  if (typeof context.onBlocked === 'function') context.onBlocked()
+  return {
+    allowed: false,
+    entryId: context.entryId,
+    code: 'FULL_LICENSE_REQUIRED'
+  }
 }

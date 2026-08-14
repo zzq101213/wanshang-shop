@@ -26,6 +26,12 @@ import router from '@system.router'
 import { ROUTES } from '../../constants/routes.js'
 import { events } from '../../common/config/events.js'
 import { challenges } from '../../common/config/challenges.js'
+// COMMERCIAL_BOUNDARY_GUARD_START
+import {
+  GAMEPLAY_ENTRY,
+  guardCommercialGameplayEntry
+} from '../../common/license/trialGate.js'
+// COMMERCIAL_BOUNDARY_GUARD_END
 
 export default {
   private: {
@@ -42,6 +48,15 @@ export default {
 
   onShow() {
     const state = this.$app.$def.game.getState()
+    // COMMERCIAL_BOUNDARY_GUARD_START
+    const access = guardCommercialGameplayEntry({
+      entryId: GAMEPLAY_ENTRY.BRIEFING,
+      state,
+      entitlement: this.$app.$def.getEntitlement(),
+      onBlocked: () => router.replace({ uri: ROUTES.TRIAL_GATE })
+    })
+    if (!access.allowed) return
+    // COMMERCIAL_BOUNDARY_GUARD_END
     const day = state.currentDay
     const hints = {
       sportsDay: '运动学生和矿泉水需求增加',

@@ -5,6 +5,22 @@ dist-commercial-dev/
 dist-commercial-release/
 artifacts/
 sign/
+
+# Environment / secrets
+.env
+.env.*
+*.env
+!.env.example
+
+# Private keys / signing material
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# License production secrets
 *.license-secret.json
 *.log
 .DS_Store

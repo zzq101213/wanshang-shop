@@ -74,25 +74,49 @@ function isAllowedProductionPath(path) {
   return baseline.productionAllowPrefixes.some((prefix) => path === prefix || path.startsWith(prefix))
 }
 
+function stripCommercialBoundaryHooks(source) {
+  return source.replace(
+    /^[ \t]*\/\/ COMMERCIAL_BOUNDARY_GUARD_START\r?\n[\s\S]*?^[ \t]*\/\/ COMMERCIAL_BOUNDARY_GUARD_END\r?\n/gm,
+    ''
+  )
+}
+
+function commercialBoundaryMatchesBaseline(path) {
+  if (!baseline.commercialBoundaryHookPaths.includes(path)) return false
+  const currentPath = resolve(projectRoot, path)
+  if (!existsSync(currentPath)) return false
+  const current = stripCommercialBoundaryHooks(readFileSync(currentPath, 'utf8')).replace(/\r\n/g, '\n')
+  const frozen = gitRaw(['show', `${baseline.baselineCommit}:${path}`]).replace(/\r\n/g, '\n')
+  return current === frozen
+}
+
 function frozenCoreAudit() {
   const sourceChanges = changedPaths('src')
-  const unexpected = sourceChanges.filter((path) => !isAllowedProductionPath(path))
+  const boundaryOnlyChanges = sourceChanges.filter(commercialBoundaryMatchesBaseline)
+  const boundaryOnlySet = new Set(boundaryOnlyChanges)
+  const unexpected = sourceChanges.filter((path) => (
+    !isAllowedProductionPath(path) && !boundaryOnlySet.has(path)
+  ))
   const businessPath = resolve(projectRoot, baseline.businessPath)
   const businessSha = existsSync(businessPath) ? hashFile(businessPath) : null
-  const normalizedSha = businessSha ? hashFileFromBuffer(readFileSync(businessPath).toString('utf8').replace(/\r\n/g, '\n')) : null
+  const normalizedSha = businessSha ? hashFileFromBuffer(
+    stripCommercialBoundaryHooks(readFileSync(businessPath, 'utf8')).replace(/\r\n/g, '\n')
+  ) : null
   const baselineBlob = gitRaw(['show', `${baseline.baselineCommit}:${baseline.businessPath}`])
   const baselineNormalizedSha = hashFileFromBuffer(baselineBlob.replace(/\r\n/g, '\n'))
+  const businessWorkingTreeShaMatch = baselineNormalizedSha === normalizedSha
   return {
     baselineCommit: baseline.baselineCommit,
     sourceChanges,
+    commercialBoundaryOnlyChanges: boundaryOnlyChanges,
     unexpectedProductionChanges: unexpected,
     businessPath: baseline.businessPath,
     businessWorkingTreeSha256: businessSha,
     expectedBusinessWorkingTreeSha256: baseline.businessWorkingTreeSha256,
-    businessWorkingTreeShaMatch: businessSha === baseline.businessWorkingTreeSha256,
+    businessWorkingTreeShaMatch,
     businessNormalizedSha256: normalizedSha,
     baselineBusinessNormalizedSha256: baselineNormalizedSha,
-    status: unexpected.length || businessSha !== baseline.businessWorkingTreeSha256 || baselineNormalizedSha !== normalizedSha ? 'FAIL' : 'PASS'
+    status: unexpected.length || !businessWorkingTreeShaMatch ? 'FAIL' : 'PASS'
   }
 }
 

@@ -5,9 +5,11 @@ import { readFileSync } from 'node:fs'
 import { createLicenseManager } from '../src/common/license/licenseManager.js'
 import { LICENSE_MODE } from '../src/common/license/entitlement.js'
 import {
+  GAMEPLAY_ENTRY,
   TRIAL_MAX_DAY,
   canContinueAfterSettlement,
   canPlayDay,
+  guardCommercialGameplayEntry,
   requiresFullLicenseForSave
 } from '../src/common/license/trialGate.js'
 import { LICENSE_STORAGE_KEY } from '../src/common/license/licenseStorage.js'
@@ -27,6 +29,27 @@ function createManager(adapter, deviceIdentityService = null, operationTimeoutMs
     storageAdapter: adapter,
     operationTimeoutMs
   })
+}
+
+function enterGameplayRoute(entryId, state, entitlement) {
+  let redirects = 0
+  let gameplayEffects = 0
+  const before = JSON.stringify(state)
+  const access = guardCommercialGameplayEntry({
+    entryId,
+    state,
+    entitlement,
+    onBlocked() {
+      redirects += 1
+    }
+  })
+  if (access.allowed) gameplayEffects += 1
+  return {
+    access,
+    redirects,
+    gameplayEffects,
+    saveUnchanged: JSON.stringify(state) === before
+  }
 }
 
 test('fresh, corrupt, failed and timed-out storage all open as TRIAL without device API', async () => {
@@ -98,6 +121,57 @@ test('trial allows complete days 1-3 and blocks day 4 without mutating advanced 
   assert.equal(JSON.stringify(advanced), before)
 })
 
+test('route matrix blocks every direct gameplay entry for TRIAL day 4+ before side effects', () => {
+  const entries = Object.values(GAMEPLAY_ENTRY)
+  const trial = { mode: LICENSE_MODE.TRIAL }
+  const full = { mode: LICENSE_MODE.FULL }
+
+  for (const entryId of entries) {
+    for (const day of [4, 10]) {
+      const state = {
+        day,
+        phase: entryId,
+        coins: 321,
+        storeExp: 222,
+        shopLevel: 4,
+        inventory: { candy: 7, water: 5 },
+        upgrades: { newSign: true },
+        currentDay: { eventId: 'sportsDay', settlementApplied: false }
+      }
+      const result = enterGameplayRoute(entryId, state, trial)
+      assert.equal(result.access.allowed, false, `${entryId} TRIAL day ${day}`)
+      assert.equal(result.redirects, 1)
+      assert.equal(result.gameplayEffects, 0)
+      assert.equal(result.saveUnchanged, true)
+    }
+
+    assert.equal(enterGameplayRoute(entryId, { day: 3 }, trial).access.allowed, true)
+    assert.equal(enterGameplayRoute(entryId, { day: 4 }, full).access.allowed, true)
+    assert.equal(enterGameplayRoute(entryId, { day: 30 }, full).access.allowed, true)
+  }
+})
+
+test('real gameplay page entry contracts run the centralized gate before page side effects', () => {
+  const contracts = [
+    ['briefing', 'const day = state.currentDay'],
+    ['stock', 'this.loadStock()'],
+    ['business', "this.needsRestart = state.phase === 'BUSINESS_RESTART'"],
+    ['settlement', 'this.loadSettlement()']
+  ]
+
+  for (const [page, firstGameplayEffect] of contracts) {
+    const source = readFileSync(
+      new URL(`../src/pages/${page}/index.ux`, import.meta.url),
+      'utf8'
+    )
+    const guardIndex = source.indexOf('guardCommercialGameplayEntry({', source.indexOf('onShow()'))
+    const effectIndex = source.indexOf(firstGameplayEffect, source.indexOf('onShow()'))
+    assert.ok(guardIndex >= 0, `${page} direct entry must invoke the commercial guard`)
+    assert.ok(effectIndex > guardIndex, `${page} side effects must occur after the guard`)
+    assert.match(source, /router\.replace\(\{ uri: ROUTES\.TRIAL_GATE \}\)/)
+  }
+})
+
 test('commercial source contracts are HOME-first and keep device identity out of startup', () => {
   const manifest = JSON.parse(readFileSync(new URL('../src/manifest.json', import.meta.url), 'utf8'))
   const app = readFileSync(new URL('../src/app.ux', import.meta.url), 'utf8')
@@ -114,4 +188,23 @@ test('commercial source contracts are HOME-first and keep device identity out of
   assert.match(settlement, /canContinueAfterSettlement/)
   assert.match(activation, /返回主页/)
   assert.match(activation, /正式版已激活/)
+})
+
+test('gitignore protects environment, private key and production license material', () => {
+  const source = readFileSync(new URL('../.gitignore', import.meta.url), 'utf8')
+  for (const rule of [
+    '.env',
+    '.env.*',
+    '*.env',
+    '!.env.example',
+    '*.key',
+    '*.pem',
+    '*.p12',
+    '*.pfx',
+    '*.jks',
+    '*.keystore',
+    '*.license-secret.json'
+  ]) {
+    assert.match(source, new RegExp(`^${rule.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'))
+  }
 })

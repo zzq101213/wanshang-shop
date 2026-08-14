@@ -33,7 +33,11 @@ import router from '@system.router'
 import { ROUTES } from '../../constants/routes.js'
 import { challenges } from '../../common/config/challenges.js'
 import { balanceConfig } from '../../common/config/balance.js'
-import { canContinueAfterSettlement } from '../../common/license/trialGate.js'
+import {
+  GAMEPLAY_ENTRY,
+  canContinueAfterSettlement,
+  guardCommercialGameplayEntry
+} from '../../common/license/trialGate.js'
 
 export default {
   private: {
@@ -62,6 +66,14 @@ export default {
   },
 
   onShow() {
+    const state = this.$app.$def.game.getState()
+    const access = guardCommercialGameplayEntry({
+      entryId: GAMEPLAY_ENTRY.SETTLEMENT,
+      state,
+      entitlement: this.$app.$def.getEntitlement(),
+      onBlocked: () => router.replace({ uri: ROUTES.TRIAL_GATE })
+    })
+    if (!access.allowed) return
     this.loadSettlement()
   },
 

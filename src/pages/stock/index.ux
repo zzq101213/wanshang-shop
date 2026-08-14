@@ -183,6 +183,12 @@ import { products } from '../../common/config/products.js'
 import { isProductUnlocked } from '../../common/core/editionEngine.js'
 import { calcInventoryWeight } from '../../common/core/economy.js'
 import { balanceConfig } from '../../common/config/balance.js'
+// COMMERCIAL_BOUNDARY_GUARD_START
+import {
+  GAMEPLAY_ENTRY,
+  guardCommercialGameplayEntry
+} from '../../common/license/trialGate.js'
+// COMMERCIAL_BOUNDARY_GUARD_END
 
 const DISPLAY_ORDER = ['candy','water','spicyStrip','biscuit','soda','cola','bread','milk','sportsDrink','juice','noodles','chocolate','energyDrink','stationery','smallToy','limitedSnack']
 
@@ -200,6 +206,16 @@ export default {
   },
 
   onShow() {
+    // COMMERCIAL_BOUNDARY_GUARD_START
+    const state = this.$app.$def.game.getState()
+    const access = guardCommercialGameplayEntry({
+      entryId: GAMEPLAY_ENTRY.STOCKING,
+      state,
+      entitlement: this.$app.$def.getEntitlement(),
+      onBlocked: () => router.replace({ uri: ROUTES.TRIAL_GATE })
+    })
+    if (!access.allowed) return
+    // COMMERCIAL_BOUNDARY_GUARD_END
     this.loadStock()
   },
 

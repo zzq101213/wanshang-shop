@@ -55,6 +55,12 @@ import { customers } from '../../common/config/customers.js'
 import { balanceConfig } from '../../common/config/balance.js'
 import { challenges } from '../../common/config/challenges.js'
 import { ROUTES } from '../../constants/routes.js'
+// COMMERCIAL_BOUNDARY_GUARD_START
+import {
+  GAMEPLAY_ENTRY,
+  guardCommercialGameplayEntry
+} from '../../common/license/trialGate.js'
+// COMMERCIAL_BOUNDARY_GUARD_END
 
 export default {
   private: {
@@ -108,6 +114,17 @@ export default {
 
   onShow() {
     const state = this.$app.$def.game.getState()
+    // COMMERCIAL_BOUNDARY_GUARD_START
+    const access = guardCommercialGameplayEntry({
+      entryId: state.phase === 'BUSINESS_RESTART'
+        ? GAMEPLAY_ENTRY.BUSINESS_RESTART
+        : GAMEPLAY_ENTRY.BUSINESS,
+      state,
+      entitlement: this.$app.$def.getEntitlement(),
+      onBlocked: () => router.replace({ uri: ROUTES.TRIAL_GATE })
+    })
+    if (!access.allowed) return
+    // COMMERCIAL_BOUNDARY_GUARD_END
     this.needsRestart = state.phase === 'BUSINESS_RESTART'
     if (!this.needsRestart) {
       if (this.runtimeStarted) {

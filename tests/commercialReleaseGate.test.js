@@ -42,6 +42,11 @@ test('frozen core audit matches the M3 business baseline', () => {
   const result = frozenCoreAudit()
   assert.equal(result.businessWorkingTreeShaMatch, true)
   assert.equal(result.unexpectedProductionChanges.length, 0)
+  assert.deepEqual(result.commercialBoundaryOnlyChanges.sort(), [
+    'src/pages/briefing/index.ux',
+    'src/pages/business/index.ux',
+    'src/pages/stock/index.ux'
+  ])
 })
 
 test('dev-only and seller scans classify current development material', () => {

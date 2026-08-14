@@ -24,6 +24,11 @@
     "src/pages/settlement/",
     "src/pages/trial-gate/"
   ],
+  "commercialBoundaryHookPaths": [
+    "src/pages/briefing/index.ux",
+    "src/pages/stock/index.ux",
+    "src/pages/business/index.ux"
+  ],
   "frozenProductionPrefixes": [
     "src/common/config/",
     "src/common/core/",
