@@ -1,17 +1,33 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { resolve } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import {
+  auditProductionLicenseInput,
+  auditRpkVerifierEntries,
+  canRunSignedReleaseBuild,
   classifyCommercialTests,
   classifyRpkEntries,
   commonJsAudit,
   devOnlyAudit,
   extractRpkProvenance,
   frozenCoreAudit,
+  isCompleteProductionTestVector,
   parseZipEntries,
   sellerSourceAudit,
   verifyRpkProvenance,
   versionAudit
 } from '../scripts/commercial-release-gate.mjs'
+import {
+  PRODUCTION_LICENSE_SECRET_PROFILE,
+  fingerprintLicenseMaterial,
+  renderActiveLicenseSecretModule
+} from '../scripts/license-secret.mjs'
+
+const projectRoot = fileURLToPath(new URL('..', import.meta.url))
 
 function storedZip(name, content) {
   const fileName = Buffer.from(name)
@@ -80,6 +96,117 @@ test('RPK ZIP parser exposes entry names and content without extracting to disk'
   assert.equal(entries.length, 1)
   assert.equal(entries[0].name, 'manifest.json')
   assert.equal(entries[0].data.toString('utf8'), '{"versionCode":44}')
+})
+
+test('RPK verifier material must exist, use the production profile, and match every copy', () => {
+  const words = [
+    0x10203040, 0x50607080, 0x90a0b0c0, 0xd0e0f001,
+    0x12345678, 0x9abcdef0, 0x0fedcba9, 0x87654321
+  ]
+  const otherWords = [...words]
+  otherWords[7] = 0x87654320
+  const expectedFingerprint = fingerprintLicenseMaterial(words)
+  const source = renderActiveLicenseSecretModule({
+    profile: PRODUCTION_LICENSE_SECRET_PROFILE,
+    words
+  })
+  const otherSource = renderActiveLicenseSecretModule({
+    profile: PRODUCTION_LICENSE_SECRET_PROFILE,
+    words: otherWords
+  })
+
+  const matching = auditRpkVerifierEntries([
+    { name: 'app.js', data: Buffer.from(source) },
+    { name: 'pages/activation/index.js', data: Buffer.from(source) }
+  ], expectedFingerprint)
+  assert.equal(matching.status, 'PASS')
+  assert.equal(matching.copyCount, 2)
+  assert.equal(matching.materialMatch, true)
+  assert.equal(auditRpkVerifierEntries([
+    { name: 'app.js', data: Buffer.from(source) }
+  ], expectedFingerprint.toLowerCase()).status, 'PASS')
+  assert.doesNotMatch(JSON.stringify(matching), /10203040/i)
+
+  const conflicting = auditRpkVerifierEntries([
+    { name: 'app.js', data: Buffer.from(source) },
+    { name: 'pages/activation/index.js', data: Buffer.from(otherSource) }
+  ], expectedFingerprint)
+  assert.equal(conflicting.status, 'FAIL')
+  assert.equal(conflicting.code, 'RPK_VERIFIER_COPIES_MISMATCH')
+
+  const wrongMaterial = auditRpkVerifierEntries([
+    { name: 'app.js', data: Buffer.from(otherSource) }
+  ], expectedFingerprint)
+  assert.equal(wrongMaterial.status, 'FAIL')
+  assert.equal(wrongMaterial.code, 'RPK_VERIFIER_MATERIAL_MISMATCH')
+
+  const wrongProfile = auditRpkVerifierEntries([{
+    name: 'app.js',
+    data: Buffer.from(source.replace(PRODUCTION_LICENSE_SECRET_PROFILE, 'DEVELOPMENT'))
+  }], expectedFingerprint)
+  assert.equal(wrongProfile.status, 'FAIL')
+  assert.equal(wrongProfile.code, 'RPK_VERIFIER_PROFILE_INVALID')
+
+  const missing = auditRpkVerifierEntries([], expectedFingerprint)
+  assert.equal(missing.status, 'FAIL')
+  assert.equal(missing.code, 'RPK_VERIFIER_MATERIAL_MISSING')
+})
+
+test('release build prerequisites and verifier vectors fail closed', () => {
+  const complete = {
+    deviceCode: 'WS-RE33-BVFD',
+    activationCode: 'X43M-4HKB-3NG3',
+    wrongCode: 'WGEY-78NZ-GMJU',
+    wrongDeviceCode: 'WS-HF2K-VGUB'
+  }
+  assert.equal(isCompleteProductionTestVector(complete), true)
+  assert.equal(isCompleteProductionTestVector({ ...complete, wrongCode: '' }), false)
+  assert.equal(canRunSignedReleaseBuild('release', 'PASS', true), true)
+  assert.equal(canRunSignedReleaseBuild('release', 'PASS', false), false)
+  assert.equal(canRunSignedReleaseBuild('release', 'PENDING', true), false)
+  assert.equal(canRunSignedReleaseBuild('dev', 'PASS', true), false)
+
+  const incomplete = spawnSync(process.execPath, [
+    'scripts/check-startup-bundle.mjs'
+  ], {
+    cwd: projectRoot,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      WRIST_SHOP_STARTUP_RPK: '',
+      WRIST_SHOP_PRODUCTION_TEST_DEVICE_CODE: complete.deviceCode,
+      WRIST_SHOP_PRODUCTION_TEST_ACTIVATION_CODE: '',
+      WRIST_SHOP_PRODUCTION_TEST_WRONG_CODE: '',
+      WRIST_SHOP_PRODUCTION_TEST_WRONG_DEVICE_CODE: ''
+    }
+  })
+  assert.notEqual(incomplete.status, 0)
+  assert.match(
+    `${incomplete.stdout}\n${incomplete.stderr}`,
+    /production verifier vector incomplete/
+  )
+})
+
+test('release preflight rejects a format-valid but untrusted Production secret safely', () => {
+  const directory = mkdtempSync(resolve(tmpdir(), 'wrist-shop-release-material-'))
+  const path = resolve(directory, 'candidate.license-secret.json')
+  try {
+    writeFileSync(path, JSON.stringify({
+      profile: PRODUCTION_LICENSE_SECRET_PROFILE,
+      words: [
+        0x10203040, 0x50607080, 0x90a0b0c0, 0xd0e0f001,
+        0x12345678, 0x9abcdef0, 0x0fedcba9, 0x87654321
+      ]
+    }), 'utf8')
+    const audit = auditProductionLicenseInput(path)
+    assert.equal(audit.status, 'FAIL')
+    assert.equal(audit.code, 'PRODUCTION_LICENSE_SECRET_FINGERPRINT_MISMATCH')
+    assert.equal(audit.materialMatch, false)
+    assert.doesNotMatch(JSON.stringify(audit), /10203040/i)
+    assert.doesNotMatch(JSON.stringify(audit), /candidate\.license-secret/i)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 })
 
 test('RPK provenance binds the packed artifact to one commit, edition, and version', () => {

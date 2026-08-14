@@ -4,6 +4,15 @@ import { inflateRawSync } from 'node:zlib'
 import { spawnSync } from 'node:child_process'
 import { dirname, extname, join, normalize, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  PRODUCTION_LICENSE_SECRET_PROFILE,
+  assertProductionLicenseMaterial,
+  displayLicenseMaterialFingerprint,
+  extractLicenseMaterialWordCopies,
+  fingerprintLicenseMaterial,
+  readProductionLicenseSecret,
+  renderActiveLicenseSecretModule
+} from './license-secret.mjs'
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const baseline = JSON.parse(readFileSync(resolve(projectRoot, 'scripts/commercial-release-baseline.json'), 'utf8'))
@@ -154,6 +163,125 @@ function frozenCoreAudit() {
 
 function hashFileFromBuffer(value) {
   return createHash('sha256').update(Buffer.isBuffer(value) ? value : Buffer.from(value)).digest('hex').toUpperCase()
+}
+
+function failedMaterialAudit(error, extra = {}) {
+  return {
+    status: 'FAIL',
+    code: String(error && error.message ? error.message : error),
+    sellerFingerprint: extra.sellerFingerprint || null,
+    buildVerifierFingerprint: extra.buildVerifierFingerprint || null,
+    materialMatch: false
+  }
+}
+
+function auditProductionLicenseInput(
+  secretPath,
+  expectedFingerprint = baseline.productionLicenseMaterialSha256
+) {
+  let sellerFingerprint = null
+  let buildVerifierFingerprint = null
+  try {
+    const secret = readProductionLicenseSecret(secretPath)
+    sellerFingerprint = fingerprintLicenseMaterial(secret.words)
+    const identity = assertProductionLicenseMaterial(secret, expectedFingerprint)
+    const rendered = renderActiveLicenseSecretModule(secret)
+    const copies = extractLicenseMaterialWordCopies(rendered)
+    if (copies.length !== 1) {
+      throw new Error('PRODUCTION_VERIFIER_MATERIAL_RENDER_INVALID')
+    }
+    buildVerifierFingerprint = fingerprintLicenseMaterial(copies[0])
+    if (buildVerifierFingerprint !== identity.fingerprint) {
+      throw new Error('PRODUCTION_VERIFIER_MATERIAL_RENDER_MISMATCH')
+    }
+    return {
+      status: 'PASS',
+      code: 'PRODUCTION_VERIFIER_MATERIAL_MATCH',
+      sellerFingerprint: displayLicenseMaterialFingerprint(sellerFingerprint),
+      buildVerifierFingerprint: displayLicenseMaterialFingerprint(buildVerifierFingerprint),
+      materialMatch: true
+    }
+  } catch (error) {
+    return failedMaterialAudit(error, {
+      sellerFingerprint: sellerFingerprint
+        ? displayLicenseMaterialFingerprint(sellerFingerprint)
+        : null,
+      buildVerifierFingerprint: buildVerifierFingerprint
+        ? displayLicenseMaterialFingerprint(buildVerifierFingerprint)
+        : null
+    })
+  }
+}
+
+function auditRpkVerifierEntries(
+  entries,
+  expectedFingerprint = baseline.productionLicenseMaterialSha256
+) {
+  let expectedDisplay = null
+  let expectedNormalized = null
+  try {
+    expectedNormalized = String(expectedFingerprint || '').trim().toUpperCase()
+    expectedDisplay = displayLicenseMaterialFingerprint(expectedNormalized)
+  } catch (error) {
+    return {
+      status: 'FAIL',
+      code: String(error.message || error),
+      expectedFingerprint: null,
+      rpkVerifierFingerprint: null,
+      copyCount: 0,
+      paths: [],
+      materialMatch: false
+    }
+  }
+
+  const copies = []
+  for (const entry of entries || []) {
+    if (!entry || !entry.data || extname(String(entry.name || '')).toLowerCase() !== '.js') continue
+    const source = entry.data.toString('utf8')
+    const profilePresent = source.includes(PRODUCTION_LICENSE_SECRET_PROFILE)
+    for (const words of extractLicenseMaterialWordCopies(source)) {
+      copies.push({
+        path: entry.name,
+        fingerprint: fingerprintLicenseMaterial(words),
+        profilePresent
+      })
+    }
+  }
+  const fingerprints = [...new Set(copies.map((copy) => copy.fingerprint))]
+  const profilesValid = copies.length > 0 && copies.every((copy) => copy.profilePresent)
+  const materialMatch = fingerprints.length === 1 && fingerprints[0] === expectedNormalized
+  const status = copies.length > 0 && profilesValid && materialMatch ? 'PASS' : 'FAIL'
+  return {
+    status,
+    code: !copies.length
+      ? 'RPK_VERIFIER_MATERIAL_MISSING'
+      : !profilesValid
+        ? 'RPK_VERIFIER_PROFILE_INVALID'
+        : fingerprints.length !== 1
+          ? 'RPK_VERIFIER_COPIES_MISMATCH'
+          : !materialMatch
+            ? 'RPK_VERIFIER_MATERIAL_MISMATCH'
+            : 'RPK_VERIFIER_MATERIAL_MATCH',
+    expectedFingerprint: expectedDisplay,
+    rpkVerifierFingerprint: fingerprints.length === 1
+      ? displayLicenseMaterialFingerprint(fingerprints[0])
+      : null,
+    copyCount: copies.length,
+    paths: [...new Set(copies.map((copy) => copy.path))].sort(),
+    materialMatch
+  }
+}
+
+function isCompleteProductionTestVector(vector) {
+  return Boolean(
+    vector &&
+    ['deviceCode', 'activationCode', 'wrongCode', 'wrongDeviceCode']
+      .every((key) => typeof vector[key] === 'string' && vector[key].trim())
+  )
+}
+
+function canRunSignedReleaseBuild(mode, signingStatus, productionPreflightPassed) {
+  return mode === 'release' && signingStatus === 'PASS' && productionPreflightPassed
 }
 
 function commonJsAudit() {
@@ -381,7 +509,12 @@ function classifyRpkEntries(entries) {
   return findings
 }
 
-function auditRpk(path, mode, expectedProvenance = null) {
+function auditRpk(
+  path,
+  mode,
+  expectedProvenance = null,
+  expectedVerifierFingerprint = null
+) {
   const buffer = readFileSync(path)
   const entries = parseZipEntries(buffer)
   const names = entries.map((entry) => entry.name)
@@ -419,8 +552,12 @@ function auditRpk(path, mode, expectedProvenance = null) {
     !manifest.router.pages?.['pages/device-diagnostic'] &&
     manifest.config?.logLevel === 'error'
   )
+  const verifierMaterialAudit = mode === 'release'
+    ? auditRpkVerifierEntries(entries, expectedVerifierFingerprint)
+    : { status: 'NOT_REQUIRED' }
   const devStatus = releaseBlockers.length ? (mode === 'release' ? 'FAIL' : 'WARN') : 'PASS'
-  const status = !versionOk || !commonJsOk || !releaseManifestOk || !provenanceOk
+  const status = !versionOk || !commonJsOk || !releaseManifestOk || !provenanceOk ||
+    verifierMaterialAudit.status === 'FAIL'
     ? 'FAIL'
     : devStatus
   return {
@@ -442,6 +579,7 @@ function auditRpk(path, mode, expectedProvenance = null) {
     secretHits,
     needsReviewHits,
     verifierMaterialHits,
+    verifierMaterialAudit,
     sellerPathLeaks: pathLeaks,
     status
   }
@@ -584,6 +722,9 @@ function humanReport(report) {
     `artifact-size: ${report.artifact?.bytes ?? 'n/a'} bytes`,
     `artifact-sha256: ${report.artifact?.sha256 || 'n/a'}`,
     `artifact-git: ${report.artifact?.embeddedGitCommit || 'n/a'}`,
+    `seller-material-fingerprint: ${report.productionVerifierMaterial?.sellerFingerprint || 'n/a'}`,
+    `build-verifier-fingerprint: ${report.productionVerifierMaterial?.buildVerifierFingerprint || 'n/a'}`,
+    `rpk-verifier-fingerprint: ${report.artifact?.audit?.verifierMaterialAudit?.rpkVerifierFingerprint || 'n/a'}`,
     `m3-final-preservation: ${report.m3FinalPreservation.status}`,
     '',
     `CODE GATE: ${report.codeGate.status}`,
@@ -595,7 +736,10 @@ function humanReport(report) {
 }
 
 export {
+  auditProductionLicenseInput,
   auditRpk,
+  auditRpkVerifierEntries,
+  canRunSignedReleaseBuild,
   classifyCommercialTests,
   classifyRpkEntries,
   commonJsAudit,
@@ -603,6 +747,7 @@ export {
   frozenCoreAudit,
   extractRpkProvenance,
   parseZipEntries,
+  isCompleteProductionTestVector,
   sellerSourceAudit,
   verifyRpkProvenance,
   versionAudit
@@ -657,25 +802,81 @@ export async function runGate({ mode, m3FinalArtifact }) {
       WRIST_SHOP_LICENSE_SECRET_FILE: process.env.WRIST_SHOP_LICENSE_SECRET_FILE || ''
     } : {})
   }
-  if (mode === 'release' && !process.env.WRIST_SHOP_LICENSE_SECRET_FILE) {
-    addStep('production-license-secret', 'Production License secret', {
+  const productionMaterialAudit = mode === 'release'
+    ? auditProductionLicenseInput(process.env.WRIST_SHOP_LICENSE_SECRET_FILE)
+    : { status: 'NOT_REQUIRED' }
+  let sellerVectorAudit = { status: mode === 'release' ? 'FAIL' : 'NOT_REQUIRED' }
+  const vector = baseline.productionLicenseTestVector
+  const vectorComplete = isCompleteProductionTestVector(vector)
+  if (mode === 'release' && productionMaterialAudit.status === 'PASS' && vectorComplete) {
+    const sellerEnvironment = {
+      WRIST_SHOP_LICENSE_SECRET_FILE: process.env.WRIST_SHOP_LICENSE_SECRET_FILE
+    }
+    const generated = runProcess(
+      process.execPath,
+      ['tools/license-generator/generate-license.mjs', vector.deviceCode],
+      sellerEnvironment
+    )
+    const generatedCode = generated.output.match(/Activation Code:\s*([^\s]+)/)?.[1] || ''
+    const verified = runProcess(
+      process.execPath,
+      [
+        'tools/license-generator/generate-license.mjs',
+        '--verify',
+        vector.deviceCode,
+        vector.activationCode
+      ],
+      sellerEnvironment
+    )
+    sellerVectorAudit = {
+      status: generated.ok && verified.ok &&
+        generatedCode === vector.activationCode && /\bVALID\b/.test(verified.output)
+        ? 'PASS'
+        : 'FAIL',
+      generatedCodeMatches: generatedCode === vector.activationCode,
+      verifyPassed: verified.ok && /\bVALID\b/.test(verified.output)
+    }
+  } else if (mode === 'release' && !vectorComplete) {
+    sellerVectorAudit = {
       status: 'FAIL',
-      note: 'WRIST_SHOP_LICENSE_SECRET_FILE is required for release content'
-    })
-  } else if (mode === 'release') {
+      code: 'PRODUCTION_LICENSE_TEST_VECTOR_INCOMPLETE',
+      generatedCodeMatches: false,
+      verifyPassed: false
+    }
+  }
+  report.productionVerifierMaterial = {
+    ...productionMaterialAudit,
+    testVector: sellerVectorAudit
+  }
+  if (mode === 'release') {
     addStep('production-license-secret', 'Production License secret', {
-      status: 'PASS',
-      note: 'external PRODUCTION_LICENSE_SECRET_V1 supplied'
+      status: productionMaterialAudit.status,
+      note: productionMaterialAudit.status === 'PASS'
+        ? 'external Production material identity confirmed'
+        : productionMaterialAudit.code
+    })
+    addStep('production-verifier-material', 'Production verifier material match', {
+      status: productionMaterialAudit.status === 'PASS' && sellerVectorAudit.status === 'PASS'
+        ? 'PASS'
+        : 'FAIL',
+      note: productionMaterialAudit.status === 'PASS'
+        ? `seller=${productionMaterialAudit.sellerFingerprint} build=${productionMaterialAudit.buildVerifierFingerprint} vector=${sellerVectorAudit.status}`
+        : productionMaterialAudit.code
     })
   }
-  const buildResult = runProcess(
-    process.execPath,
-    ['scripts/build-edition.js', 'full', 'build'],
-    commercialBuildEnv
+  const productionPreflightPassed = mode !== 'release' || (
+    productionMaterialAudit.status === 'PASS' && sellerVectorAudit.status === 'PASS'
   )
+  const buildResult = productionPreflightPassed
+    ? runProcess(
+        process.execPath,
+        ['scripts/build-edition.js', 'full', 'build'],
+        commercialBuildEnv
+      )
+    : { ok: false, output: 'production verifier material preflight failed' }
   const startupBuildFiles = listRpkFiles(startupDist)
   const startupBuildOk = buildResult.ok && startupBuildFiles.length === 1 && /(build success|Project build and generate files)/i.test(buildResult.output)
-  const startupActivationCode = mode === 'release'
+  const startupActivationCode = mode === 'release' && productionPreflightPassed && startupBuildOk
     ? runProcess(process.execPath, [
         'tools/license-generator/generate-license.mjs',
         'WS-4CPM-G9YE'
@@ -700,7 +901,11 @@ export async function runGate({ mode, m3FinalArtifact }) {
     copyFileSync(rpkFiles[0], destination)
     rpkFiles = [destination]
   } else if (mode === 'release') {
-    if (report.signingGate.status === 'PASS') {
+    if (canRunSignedReleaseBuild(
+      mode,
+      report.signingGate.status,
+      productionPreflightPassed
+    )) {
       const release = runProcess(
         process.execPath,
         ['scripts/build-edition.js', 'full', 'release'],
@@ -714,6 +919,12 @@ export async function runGate({ mode, m3FinalArtifact }) {
       rpkFiles = listRpkFiles(finalDist)
       const releaseBuildOk = release.ok && rpkFiles.length === 1 && !/(build error|certification path|error:)/i.test(release.output)
       addStep('rpk-build', 'RPK build', releaseBuildOk ? { status: 'PASS' } : { status: 'FAIL', note: 'production toolkit/signing failed' })
+    } else if (report.signingGate.status === 'PASS') {
+      rpkFiles = []
+      addStep('rpk-build', 'RPK build', {
+        status: 'FAIL',
+        note: 'production verifier material preflight failed; candidate build blocked'
+      })
     } else if (startupBuildFiles.length === 1) {
       const originalName = startupBuildFiles[0].split(sep).pop()
       const destination = resolve(finalDist, originalName.replace('.debug.', '.content-release.'))
@@ -731,11 +942,16 @@ export async function runGate({ mode, m3FinalArtifact }) {
   if (!report.testResults.some((item) => item.id === 'rpk-build')) addStep('rpk-build', 'RPK build', { status: rpkFiles.length ? 'PASS' : 'FAIL' })
   if (rpkFiles.length === 1) {
     const path = rpkFiles[0]
-    const audit = auditRpk(path, mode, {
-      gitCommit: report.git.commit,
-      edition: `full-${mode}`,
-      version: baseline.version.versionName
-    })
+    const audit = auditRpk(
+      path,
+      mode,
+      {
+        gitCommit: report.git.commit,
+        edition: `full-${mode}`,
+        version: baseline.version.versionName
+      },
+      mode === 'release' ? baseline.productionLicenseMaterialSha256 : null
+    )
     const stat = statSync(path)
     report.artifact = {
       path: relativePath(path),
@@ -750,15 +966,44 @@ export async function runGate({ mode, m3FinalArtifact }) {
       sizeStatus: stat.size < baseline.rpkMaxBytesExclusive ? 'PASS' : 'FAIL',
       version: audit.manifest
     }
+    const packedVerifierResult = mode === 'release' &&
+      audit.verifierMaterialAudit.status === 'PASS'
+      ? runNodeTests(['scripts/check-startup-bundle.mjs'], {
+          WRIST_SHOP_STARTUP_RPK: path,
+          WRIST_SHOP_STARTUP_ACTIVATION_CODE: startupActivationCode,
+          WRIST_SHOP_PRODUCTION_TEST_DEVICE_CODE:
+            baseline.productionLicenseTestVector.deviceCode,
+          WRIST_SHOP_PRODUCTION_TEST_ACTIVATION_CODE:
+            baseline.productionLicenseTestVector.activationCode,
+          WRIST_SHOP_PRODUCTION_TEST_WRONG_CODE:
+            baseline.productionLicenseTestVector.wrongCode,
+          WRIST_SHOP_PRODUCTION_TEST_WRONG_DEVICE_CODE:
+            baseline.productionLicenseTestVector.wrongDeviceCode
+        })
+      : mode === 'release'
+        ? { status: 'FAIL', note: audit.verifierMaterialAudit.code }
+        : { status: 'NOT_REQUIRED' }
+    report.artifact.packedVerifierTest = packedVerifierResult
     if (audit.sellerPathLeaks.length || audit.sellerContentHits.length || audit.secretHits.length) {
       report.sellerLeakage.status = 'FAIL'
     }
     addStep('rpk-content', 'RPK content audit', { status: audit.status })
+    if (mode === 'release') {
+      addStep('rpk-verifier-material', 'RPK verifier material match', {
+        status: audit.verifierMaterialAudit.status,
+        note: `expected=${audit.verifierMaterialAudit.expectedFingerprint || 'n/a'} rpk=${audit.verifierMaterialAudit.rpkVerifierFingerprint || 'n/a'} copies=${audit.verifierMaterialAudit.copyCount}`
+      })
+      addStep('rpk-verifier-vector', 'Final RPK verifier fixed vector', packedVerifierResult)
+    }
     addStep('rpk-size', 'RPK size', { status: report.artifact.sizeStatus, note: `${stat.size} bytes` })
     addStep('sha256', 'SHA-256', { status: 'PASS', note: report.artifact.sha256 })
   } else {
     report.artifact = null
     addStep('rpk-content', 'RPK content audit', { status: 'FAIL', note: `expected one RPK, found ${rpkFiles.length}` })
+    if (mode === 'release') {
+      addStep('rpk-verifier-material', 'RPK verifier material match', { status: 'FAIL', note: 'artifact unavailable' })
+      addStep('rpk-verifier-vector', 'Final RPK verifier fixed vector', { status: 'FAIL', note: 'artifact unavailable' })
+    }
     addStep('rpk-size', 'RPK size', { status: 'FAIL', note: 'artifact unavailable' })
     addStep('sha256', 'SHA-256', { status: 'FAIL', note: 'artifact unavailable' })
   }

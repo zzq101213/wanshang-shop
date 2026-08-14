@@ -10,6 +10,13 @@
     "device": "DEVICE_CODE_V1",
     "license": "LICENSE_PERMANENT_FULL_V1"
   },
+  "productionLicenseMaterialSha256": "772D7E8C545A198CCB4BB64D594B4AE07C74BE68FB79EA2E7CE2523027586C4B",
+  "productionLicenseTestVector": {
+    "deviceCode": "WS-RE33-BVFD",
+    "activationCode": "X43M-4HKB-3NG3",
+    "wrongCode": "WGEY-78NZ-GMJU",
+    "wrongDeviceCode": "WS-HF2K-VGUB"
+  },
   "rpkMaxBytesExclusive": 2097152,
   "productionSigningCertificateSha256": null,
   "approvedCommercialCoreHotfixes": [

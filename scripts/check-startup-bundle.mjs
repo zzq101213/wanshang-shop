@@ -1,6 +1,7 @@
 import { access, readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseZipEntries } from './commercial-release-gate.mjs'
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const appBundlePath = resolve(projectRoot, 'build', 'app.js')
@@ -8,20 +9,60 @@ const homeBundlePath = resolve(projectRoot, 'build', 'pages', 'home', 'index.js'
 const diagnosticBundlePath = resolve(projectRoot, 'build', 'pages', 'device-diagnostic', 'index.js')
 const activationBundlePath = resolve(projectRoot, 'build', 'pages', 'activation', 'index.js')
 const trialGateBundlePath = resolve(projectRoot, 'build', 'pages', 'trial-gate', 'index.js')
+const startupRpkPath = process.env.WRIST_SHOP_STARTUP_RPK || ''
 const startupActivationCode = process.env.WRIST_SHOP_STARTUP_ACTIVATION_CODE || 'AT7N-G8ED-VXZ8'
 const compactStartupActivationCode = startupActivationCode.replace(/-/g, '')
-
-const hasDiagnosticBundle = await access(diagnosticBundlePath).then(
-  () => true,
-  () => false
-)
-
-await Promise.all([
-  access(appBundlePath),
-  access(homeBundlePath),
-  access(activationBundlePath),
-  access(trialGateBundlePath)
+const productionVector = {
+  deviceCode: process.env.WRIST_SHOP_PRODUCTION_TEST_DEVICE_CODE || '',
+  activationCode: process.env.WRIST_SHOP_PRODUCTION_TEST_ACTIVATION_CODE || '',
+  wrongCode: process.env.WRIST_SHOP_PRODUCTION_TEST_WRONG_CODE || '',
+  wrongDeviceCode: process.env.WRIST_SHOP_PRODUCTION_TEST_WRONG_DEVICE_CODE || ''
+}
+const productionVectorValues = Object.values(productionVector)
+const productionVectorConfigured = productionVectorValues.some(Boolean)
+const productionVectorComplete = productionVectorValues.every(Boolean)
+const packedEntries = startupRpkPath
+  ? parseZipEntries(await readFile(startupRpkPath))
+  : null
+const packedEntryMap = packedEntries
+  ? new Map(packedEntries.map((entry) => [entry.name, entry]))
+  : null
+const bundleEntryByPath = new Map([
+  [appBundlePath, 'app.js'],
+  [homeBundlePath, 'pages/home/index.js'],
+  [diagnosticBundlePath, 'pages/device-diagnostic/index.js'],
+  [activationBundlePath, 'pages/activation/index.js'],
+  [trialGateBundlePath, 'pages/trial-gate/index.js']
 ])
+
+const readBundleSource = async (path) => {
+  if (!packedEntryMap) return readFile(path, 'utf8')
+  const entryName = bundleEntryByPath.get(path)
+  const entry = packedEntryMap.get(entryName)
+  if (!entry || !entry.data) throw new Error(`missing packed bundle: ${entryName}`)
+  return entry.data.toString('utf8')
+}
+
+const hasDiagnosticBundle = packedEntryMap
+  ? packedEntryMap.has(bundleEntryByPath.get(diagnosticBundlePath))
+  : await access(diagnosticBundlePath).then(
+      () => true,
+      () => false
+    )
+
+if (packedEntryMap) {
+  for (const path of [appBundlePath, homeBundlePath, activationBundlePath, trialGateBundlePath]) {
+    const entryName = bundleEntryByPath.get(path)
+    if (!packedEntryMap.has(entryName)) throw new Error(`missing packed bundle: ${entryName}`)
+  }
+} else {
+  await Promise.all([
+    access(appBundlePath),
+    access(homeBundlePath),
+    access(activationBundlePath),
+    access(trialGateBundlePath)
+  ])
+}
 
 const storage = new Map()
 let storageReadFailure = false
@@ -95,7 +136,7 @@ const materializeComponent = (component) => {
 
 const loadBundle = async (path, label) => {
   const exports = {}
-  const source = await readFile(path, 'utf8')
+  const source = await readBundleSource(path)
   const url = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}#${label}`
   const module = await import(url)
   module.default(globalThis, globalThis, globalThis, exports, () => {})
@@ -143,6 +184,12 @@ const loadHomePage = async (app, label) => {
 }
 
 try {
+  if (productionVectorConfigured && !productionVectorComplete) {
+    throw new Error('production verifier vector incomplete')
+  }
+  if (startupRpkPath && !productionVectorComplete) {
+    throw new Error('RPK startup check requires a complete production verifier vector')
+  }
   const scenarios = [
     { label: 'empty-save', value: null, expectedCode: null, readFailure: false },
     { label: 'malformed-save', value: '{broken', expectedCode: 'INVALID_SAVE_DATA', readFailure: false },
@@ -196,6 +243,45 @@ try {
   expect(activeHome.licenseMode === 'FULL', 'active: cold start did not restore FULL mode')
   expect(deviceIdCalls === 0, 'active: cold start called the device API')
   expect(routerActions.length === 0, 'active: HOME-first startup redirected unexpectedly')
+
+  if (productionVectorComplete) {
+    const record = (deviceCode, activationCode) => JSON.stringify({
+      schemaVersion: 1,
+      backendId: 'SEED-HMAC-SHA256-V1',
+      licenseType: 'PERMANENT_FULL',
+      versionDomain: 'WRIST_SHOP_FULL_V1',
+      deviceCode,
+      activationCode
+    })
+    const verifyPackedEntitlement = async (label, deviceCode, activationCode, expectedMode) => {
+      storage.clear()
+      storage.set('wrist_shop_license_v1', record(deviceCode, activationCode))
+      const app = await createReadyApp(`production-vector-${label}`)
+      const entitlement = await app.licenseManager.getEntitlement()
+      expect(
+        entitlement.mode === expectedMode,
+        `production vector ${label}: expected ${expectedMode}, got ${entitlement.mode}`
+      )
+    }
+    await verifyPackedEntitlement(
+      'valid',
+      productionVector.deviceCode,
+      productionVector.activationCode,
+      'FULL'
+    )
+    await verifyPackedEntitlement(
+      'wrong-code',
+      productionVector.deviceCode,
+      productionVector.wrongCode,
+      'TRIAL'
+    )
+    await verifyPackedEntitlement(
+      'wrong-device',
+      productionVector.wrongDeviceCode,
+      productionVector.activationCode,
+      'TRIAL'
+    )
+  }
 
   storage.clear()
   routerActions.length = 0
@@ -286,7 +372,10 @@ try {
   console.log(
     `STARTUP_BUNDLE_OK entry=home scenarios=${scenarios.map((item) => item.label).join(',')},` +
     'license-inactive,license-active,activation,save-license-isolation,corrupt-license,' +
-    'license-write-failure,device-unavailable,trial-gate'
+    'license-write-failure,device-unavailable,trial-gate' +
+    (productionVectorComplete
+      ? ',production-vector-valid,production-vector-wrong-code,production-vector-wrong-device'
+      : '')
   )
 } catch (error) {
   console.error(`STARTUP_BUNDLE_FAILED ${error.name}: ${error.message}`)

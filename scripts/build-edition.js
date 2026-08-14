@@ -4,11 +4,18 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import {
+  assertProductionLicenseMaterial,
+  extractLicenseMaterialWordCopies,
+  fingerprintLicenseMaterial,
   readProductionLicenseSecret,
   renderActiveLicenseSecretModule
 } from './license-secret.mjs'
 
 const projectRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
+const releaseBaseline = JSON.parse(readFileSync(
+  join(projectRoot, 'scripts', 'commercial-release-baseline.json'),
+  'utf8'
+))
 const editionConfigPath = join(projectRoot, 'src', 'common', 'config', 'edition.js')
 const editionConfigSource = readFileSync(editionConfigPath, 'utf8')
 const editionModuleUrl = `data:text/javascript;base64,${Buffer.from(editionConfigSource).toString('base64')}`
@@ -27,6 +34,10 @@ if (!selected || !['build', 'release'].includes(command)) {
 }
 if (!['dev', 'release'].includes(commercialMode)) {
   console.error('WRIST_SHOP_COMMERCIAL_MODE 必须为 dev 或 release')
+  process.exit(2)
+}
+if (command === 'release' && commercialMode !== 'release') {
+  console.error('RELEASE_BUILD_REQUIRES_PRODUCTION_COMMERCIAL_MODE')
   process.exit(2)
 }
 
@@ -81,11 +92,30 @@ const activeLicenseManagerSource = commercialMode === 'release'
       'export const createActiveLicenseManager = createDevLicenseManager',
       ''
     ].join('\n')
-const activeLicenseSecretSource = commercialMode === 'release'
-  ? renderActiveLicenseSecretModule(readProductionLicenseSecret(
-      process.env.WRIST_SHOP_LICENSE_SECRET_FILE
-    ))
+const productionLicenseSecret = commercialMode === 'release'
+  ? readProductionLicenseSecret(process.env.WRIST_SHOP_LICENSE_SECRET_FILE)
+  : null
+const sellerMaterialAudit = productionLicenseSecret
+  ? assertProductionLicenseMaterial(
+      productionLicenseSecret,
+      releaseBaseline.productionLicenseMaterialSha256
+    )
+  : null
+const activeLicenseSecretSource = productionLicenseSecret
+  ? renderActiveLicenseSecretModule(productionLicenseSecret)
   : originalActiveLicenseSecret
+const renderedMaterialCopies = productionLicenseSecret
+  ? extractLicenseMaterialWordCopies(activeLicenseSecretSource)
+  : []
+const buildMaterialFingerprint = renderedMaterialCopies.length === 1
+  ? fingerprintLicenseMaterial(renderedMaterialCopies[0])
+  : null
+if (
+  productionLicenseSecret &&
+  buildMaterialFingerprint !== sellerMaterialAudit.fingerprint
+) {
+  throw new Error('PRODUCTION_VERIFIER_MATERIAL_RENDER_MISMATCH')
+}
 const gitResult = spawnSync('git', [
   '-c',
   `safe.directory=${projectRoot}`,
@@ -112,6 +142,12 @@ const releaseRoutesSource = originalRoutes.replace(
 )
 
 try {
+  if (sellerMaterialAudit) {
+    process.stdout.write(
+      `SELLER MATERIAL FINGERPRINT: ${sellerMaterialAudit.displayFingerprint}\n` +
+      `BUILD VERIFIER FINGERPRINT: ${sellerMaterialAudit.displayFingerprint}\n`
+    )
+  }
   // Toolkit 2.0.5's Babel cache can retain feature metadata from isolated
   // probe projects built under the same root. Clear only this generated cache
   // so disabled probe APIs can never contaminate the production manifest.
