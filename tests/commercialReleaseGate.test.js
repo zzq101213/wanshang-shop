@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { classifyCommercialTests, commonJsAudit, devOnlyAudit, frozenCoreAudit, parseZipEntries, sellerSourceAudit, versionAudit } from '../scripts/commercial-release-gate.mjs'
+import {
+  classifyCommercialTests,
+  classifyRpkEntries,
+  commonJsAudit,
+  devOnlyAudit,
+  frozenCoreAudit,
+  parseZipEntries,
+  sellerSourceAudit,
+  versionAudit
+} from '../scripts/commercial-release-gate.mjs'
 
 function storedZip(name, content) {
   const fileName = Buffer.from(name)
@@ -40,8 +49,16 @@ test('release gate audits preserve the CommonJS P0 and app version contract', ()
 
 test('frozen core audit matches the M3 business baseline', () => {
   const result = frozenCoreAudit()
+  assert.equal(result.status, 'PASS')
   assert.equal(result.businessWorkingTreeShaMatch, true)
   assert.equal(result.unexpectedProductionChanges.length, 0)
+  assert.deepEqual(
+    result.approvedCommercialCoreHotfixes.map(({ path, status }) => ({ path, status })),
+    [
+      { path: 'src/common/core/gameController.js', status: 'PASS' },
+      { path: 'src/common/services/saveService.js', status: 'PASS' }
+    ]
+  )
   assert.deepEqual(result.commercialBoundaryOnlyChanges.sort(), [
     'src/pages/briefing/index.ux',
     'src/pages/business/index.ux',
@@ -61,6 +78,30 @@ test('RPK ZIP parser exposes entry names and content without extracting to disk'
   assert.equal(entries.length, 1)
   assert.equal(entries[0].name, 'manifest.json')
   assert.equal(entries[0].data.toString('utf8'), '{"versionCode":44}')
+})
+
+test('RPK scanner classifies every packed file by context instead of raw keyword alone', () => {
+  const findings = classifyRpkEntries([
+    { name: 'assets/opaque.bin', data: Buffer.from('C:\\Users\\Administrator\\Codex\\private') },
+    { name: 'bundle/app.js.map', data: Buffer.from('{}') },
+    { name: 'certificates/release.pem', data: Buffer.from('certificate') },
+    { name: 'tools/license-generator/batch.bin', data: Buffer.from('seller-only CLI') },
+    { name: 'app.js', data: Buffer.from('generateActivationCode LICENSE_ACTIVATION_SECRET_WORDS') }
+  ])
+  const classes = findings.map((finding) => finding.classification)
+  assert.ok(classes.includes('NEEDS_REVIEW'))
+  assert.ok(classes.includes('DEV_LEAK'))
+  assert.ok(classes.includes('SECRET_LEAK'))
+  assert.ok(classes.includes('SELLER_TOOL_LEAK'))
+  assert.ok(classes.includes('RELEASE_REQUIRED_RUNTIME'))
+})
+
+test('generic generator, reset, DEV and DEBUG words do not fail without release-leak context', () => {
+  const findings = classifyRpkEntries([{
+    name: 'common/core/dayGenerator.js',
+    data: Buffer.from('const generator = createDayGenerator(); resetCombo(); const labels = ["DEV", "DEBUG"]')
+  }])
+  assert.deepEqual(findings, [])
 })
 
 test('completed QA and chaos branches map into the intended gate groups', () => {

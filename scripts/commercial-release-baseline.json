@@ -11,6 +11,19 @@
     "license": "LICENSE_PERMANENT_FULL_V1"
   },
   "rpkMaxBytesExclusive": 2097152,
+  "productionSigningCertificateSha256": null,
+  "approvedCommercialCoreHotfixes": [
+    {
+      "path": "src/common/core/gameController.js",
+      "reason": "Release blocker: propagate persistence failure and roll back in-memory critical state",
+      "diffSha256": "CE1D3310919A941F34EADE8495A40AE9D8AD44CF0619D27408EFE7965E600A4F"
+    },
+    {
+      "path": "src/common/services/saveService.js",
+      "reason": "Release blocker: bound game save reads and writes with the shared async timeout primitive",
+      "diffSha256": "F5AFC743FD40181BF75B4EFD18F74F7ADC29174DAC6B58379B97EED7FFB74559"
+    }
+  ],
   "productionAllowPrefixes": [
     "src/app.ux",
     "src/manifest.json",

@@ -205,13 +205,14 @@ export default {
     products: []
   },
 
-  onShow() {
+  async onShow() {
     // COMMERCIAL_BOUNDARY_GUARD_START
+    const entitlement = await this.$app.$def.whenEntitlementReady()
     const state = this.$app.$def.game.getState()
     const access = guardCommercialGameplayEntry({
       entryId: GAMEPLAY_ENTRY.STOCKING,
       state,
-      entitlement: this.$app.$def.getEntitlement(),
+      entitlement,
       onBlocked: () => router.replace({ uri: ROUTES.TRIAL_GATE })
     })
     if (!access.allowed) return

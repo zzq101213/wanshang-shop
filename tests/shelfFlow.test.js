@@ -418,7 +418,7 @@ test('rollback sets phase to safe restart state not BUSINESS', async () => {
 })
 
 test('persist failure does not corrupt live BUSINESS state', async () => {
-  let failWrite = true
+  let failWrite = false
   const saveService = {
     loadGame: async () => ({ ok: true, value: null }),
     saveGame: async () => (failWrite ? { ok: false, code: 'SAVE_WRITE_FAILED', message: '模拟写入失败' } : { ok: true })
@@ -434,6 +434,7 @@ test('persist failure does not corrupt live BUSINESS state', async () => {
   const preCoins = pre.coins
   const preCandy = pre.inventory.candy
 
+  failWrite = true
   const saved = await controller.saveBusinessAndPrepareRestart()
   assert.equal(saved.ok, false, 'persist should fail')
   const post = controller.getState()

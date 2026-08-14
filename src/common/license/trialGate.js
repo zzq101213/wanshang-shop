@@ -18,10 +18,14 @@ const GAMEPLAY_ENTRY_IDS = new Set([
   GAMEPLAY_ENTRY.SETTLEMENT
 ])
 
+function isCanonicalGameDay(day) {
+  return typeof day === 'number' && Number.isFinite(day) && Number.isInteger(day) && day >= 1
+}
+
 export function canPlayDay(day, entitlement) {
+  if (!isCanonicalGameDay(day)) return false
   if (entitlement && entitlement.mode === LICENSE_MODE.FULL) return true
-  const normalizedDay = Math.max(1, Math.floor(Number(day) || 1))
-  return normalizedDay <= TRIAL_MAX_DAY
+  return day <= TRIAL_MAX_DAY
 }
 
 export function requiresFullLicenseForSave(state, entitlement) {
@@ -29,8 +33,8 @@ export function requiresFullLicenseForSave(state, entitlement) {
 }
 
 export function canContinueAfterSettlement(state, entitlement) {
-  if (!state) return false
-  return canPlayDay((Number(state.day) || 1) + 1, entitlement)
+  if (!state || !isCanonicalGameDay(state.day)) return false
+  return canPlayDay(state.day + 1, entitlement)
 }
 
 export function guardCommercialGameplayEntry(input) {

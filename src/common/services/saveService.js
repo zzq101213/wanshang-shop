@@ -1,5 +1,9 @@
 import { SAVE_KEYS } from '../../constants/saveKeys.js'
 import { ERROR_CODES } from '../../constants/errorCodes.js'
+import {
+  DEFAULT_LICENSE_OPERATION_TIMEOUT_MS,
+  runAsyncOperation
+} from '../license/asyncOperation.js'
 
 export function createMemoryStorageAdapter(initialValues = {}) {
   const values = { ...initialValues }
@@ -16,39 +20,60 @@ export function createMemoryStorageAdapter(initialValues = {}) {
   }
 }
 
-export function createSaveService(adapter) {
+export function createSaveService(adapter, options = {}) {
   if (!adapter || typeof adapter.get !== 'function' || typeof adapter.set !== 'function') {
     throw new Error('save adapter is required')
   }
+  const timeoutMs = options.timeoutMs || DEFAULT_LICENSE_OPERATION_TIMEOUT_MS
 
   return {
     async saveGame(gameState) {
-      try {
-        await adapter.set(SAVE_KEYS.GAME_STATE, JSON.stringify(gameState))
-        return { ok: true }
-      } catch (error) {
+      const write = await runAsyncOperation(
+        () => adapter.set(SAVE_KEYS.GAME_STATE, JSON.stringify(gameState)),
+        timeoutMs
+      )
+      if (write.timedOut) {
+        return {
+          ok: false,
+          code: ERROR_CODES.SAVE_WRITE_FAILED,
+          message: '保存超时，请重试',
+          timedOut: true
+        }
+      }
+      if (!write.ok) {
         return {
           ok: false,
           code: ERROR_CODES.SAVE_WRITE_FAILED,
           message: '保存失败，请重试',
-          cause: String(error && error.message ? error.message : error)
+          cause: String(write.error && write.error.message ? write.error.message : write.error)
         }
       }
+      return { ok: true }
     },
 
     async loadGame() {
-      let raw
-      try {
-        raw = await adapter.get(SAVE_KEYS.GAME_STATE)
-      } catch (error) {
+      const read = await runAsyncOperation(
+        () => adapter.get(SAVE_KEYS.GAME_STATE),
+        timeoutMs
+      )
+      if (read.timedOut) {
+        return {
+          ok: false,
+          code: ERROR_CODES.SAVE_READ_FAILED,
+          message: '存档读取超时',
+          timedOut: true
+        }
+      }
+      if (!read.ok) {
         return {
           ok: false,
           code: ERROR_CODES.SAVE_READ_FAILED,
           message: '存档读取失败',
-          cause: String(error && error.message ? error.message : error)
+          cause: String(read.error && read.error.message ? read.error.message : read.error)
         }
       }
 
+      const raw = read.value
       if (raw === '' || raw === undefined || raw === null) {
         return { ok: true, value: null }
       }
@@ -66,16 +91,34 @@ export function createSaveService(adapter) {
     },
 
     async deleteGame() {
-      try {
-        await adapter.delete(SAVE_KEYS.GAME_STATE)
-        return { ok: true }
-      } catch (error) {
+      if (typeof adapter.delete !== 'function') {
         return {
           ok: false,
           code: ERROR_CODES.SAVE_WRITE_FAILED,
           message: '存档删除失败'
         }
       }
+      const removed = await runAsyncOperation(
+        () => adapter.delete(SAVE_KEYS.GAME_STATE),
+        timeoutMs
+      )
+      if (removed.timedOut) {
+        return {
+          ok: false,
+          code: ERROR_CODES.SAVE_WRITE_FAILED,
+          message: '存档删除超时',
+          timedOut: true
+        }
+      }
+      if (!removed.ok) {
+        return {
+          ok: false,
+          code: ERROR_CODES.SAVE_WRITE_FAILED,
+          message: '存档删除失败',
+          cause: String(removed.error && removed.error.message ? removed.error.message : removed.error)
+        }
+      }
+      return { ok: true }
     }
   }
 }

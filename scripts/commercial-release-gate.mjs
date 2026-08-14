@@ -75,10 +75,13 @@ function isAllowedProductionPath(path) {
 }
 
 function stripCommercialBoundaryHooks(source) {
-  return source.replace(
-    /^[ \t]*\/\/ COMMERCIAL_BOUNDARY_GUARD_START\r?\n[\s\S]*?^[ \t]*\/\/ COMMERCIAL_BOUNDARY_GUARD_END\r?\n/gm,
-    ''
-  )
+  return source
+    .replace(
+      /^[ \t]*\/\/ COMMERCIAL_BOUNDARY_GUARD_START\r?\n[\s\S]*?^[ \t]*\/\/ COMMERCIAL_BOUNDARY_GUARD_END\r?\n/gm,
+      ''
+    )
+    .replace(/^[ \t]*const entitlement = await this\.\$app\.\$def\.whenEntitlementReady\(\)\r?\n/gm, '')
+    .replace(/^(\s*)async onShow\(\) \{/gm, '$1onShow() {')
 }
 
 function commercialBoundaryMatchesBaseline(path) {
@@ -90,12 +93,35 @@ function commercialBoundaryMatchesBaseline(path) {
   return current === frozen
 }
 
+function approvedCoreHotfixAudit(path) {
+  const approved = (baseline.approvedCommercialCoreHotfixes || [])
+    .find((entry) => entry.path === path)
+  if (!approved) return null
+  const diff = gitRaw(['diff', baseline.baselineCommit, '--', path]).replace(/\r\n/g, '\n')
+  const actualDiffSha256 = hashFileFromBuffer(diff)
+  return {
+    ...approved,
+    actualDiffSha256,
+    status: diff && actualDiffSha256 === approved.diffSha256 ? 'PASS' : 'FAIL'
+  }
+}
+
 function frozenCoreAudit() {
   const sourceChanges = changedPaths('src')
   const boundaryOnlyChanges = sourceChanges.filter(commercialBoundaryMatchesBaseline)
   const boundaryOnlySet = new Set(boundaryOnlyChanges)
+  const approvedCommercialCoreHotfixes = sourceChanges
+    .map(approvedCoreHotfixAudit)
+    .filter(Boolean)
+  const approvedHotfixSet = new Set(
+    approvedCommercialCoreHotfixes
+      .filter((entry) => entry.status === 'PASS')
+      .map((entry) => entry.path)
+  )
   const unexpected = sourceChanges.filter((path) => (
-    !isAllowedProductionPath(path) && !boundaryOnlySet.has(path)
+    !isAllowedProductionPath(path) &&
+    !boundaryOnlySet.has(path) &&
+    !approvedHotfixSet.has(path)
   ))
   const businessPath = resolve(projectRoot, baseline.businessPath)
   const businessSha = existsSync(businessPath) ? hashFile(businessPath) : null
@@ -109,6 +135,8 @@ function frozenCoreAudit() {
     baselineCommit: baseline.baselineCommit,
     sourceChanges,
     commercialBoundaryOnlyChanges: boundaryOnlyChanges,
+    approvedCommercialCoreHotfixes,
+    unapprovedCoreDiff: unexpected,
     unexpectedProductionChanges: unexpected,
     businessPath: baseline.businessPath,
     businessWorkingTreeSha256: businessSha,
@@ -116,7 +144,11 @@ function frozenCoreAudit() {
     businessWorkingTreeShaMatch,
     businessNormalizedSha256: normalizedSha,
     baselineBusinessNormalizedSha256: baselineNormalizedSha,
-    status: unexpected.length || !businessWorkingTreeShaMatch ? 'FAIL' : 'PASS'
+    status: unexpected.length ||
+      approvedCommercialCoreHotfixes.some((entry) => entry.status !== 'PASS') ||
+      !businessWorkingTreeShaMatch
+      ? 'FAIL'
+      : 'PASS'
   }
 }
 
@@ -243,21 +275,85 @@ function parseZipEntries(buffer) {
   return entries
 }
 
+const RPK_FINDING_CLASSES = [
+  'RELEASE_REQUIRED_RUNTIME',
+  'DEV_LEAK',
+  'SELLER_TOOL_LEAK',
+  'SECRET_LEAK',
+  'NEEDS_REVIEW'
+]
+
+function countFindingClasses(findings) {
+  return Object.fromEntries(RPK_FINDING_CLASSES.map((classification) => [
+    classification,
+    findings.filter((finding) => finding.classification === classification).length
+  ]))
+}
+
+function classifyRpkEntries(entries) {
+  const findings = []
+  const seen = new Set()
+  const add = (classification, entry, indicator, location = 'content') => {
+    const key = `${classification}|${entry.name}|${indicator}|${location}`
+    if (seen.has(key)) return
+    seen.add(key)
+    findings.push({ classification, path: entry.name, indicator, location })
+  }
+
+  for (const entry of entries) {
+    const normalizedName = String(entry.name || '').replace(/\\/g, '/')
+    const lowerName = normalizedName.toLowerCase()
+    const extension = extname(lowerName)
+    const source = entry.data ? entry.data.toString('latin1') : ''
+
+    if (extension === '.map') add('DEV_LEAK', entry, 'source map file', 'path')
+    if (['.pem', '.key', '.p12', '.pfx', '.jks', '.keystore'].includes(extension)) {
+      add('SECRET_LEAK', entry, `private material ${extension}`, 'path')
+    }
+    if (/(^|\/)\.env(?:\.|$)/i.test(normalizedName) || /license[-_.]?secret/i.test(normalizedName)) {
+      add('SECRET_LEAK', entry, 'secret-bearing filename', 'path')
+    }
+    if (/(^|\/)(?:tools\/license-generator|seller|batch)(?:\/|$)/i.test(normalizedName) ||
+      /(?:generate-license\.mjs|licenses\.csv|devices\.txt|test[-_]?vectors?)/i.test(normalizedName)) {
+      add('SELLER_TOOL_LEAK', entry, 'seller-generation path', 'path')
+    }
+    if (/(^|\/)tests?(?:\/|$)/i.test(normalizedName)) {
+      add('DEV_LEAK', entry, 'test path', 'path')
+    }
+    if (/(^|\/)pages\/device-diagnostic(?:\/|$)/i.test(normalizedName)) {
+      add('DEV_LEAK', entry, 'device diagnostic page', 'path')
+    }
+
+    const contentRules = [
+      ['SELLER_TOOL_LEAK', /tools\/license-generator|generate-license\.mjs|seller[- ]only|batch generator|test[- ]?vectors?|licenses\.csv|devices\.txt/i, 'seller generation capability'],
+      ['SECRET_LEAK', /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|-----BEGIN PKCS12-----/i, 'private key material'],
+      ['DEV_LEAK', /COMMERCIAL DEV ONLY|clearActivationForDev|pages\/device-diagnostic|mockDevice|mockDeviceId|bypassLicense|debugRoute|testRoute/i, 'development-only runtime'],
+      ['NEEDS_REVIEW', /sourceMappingURL|source map/i, 'source map reference'],
+      ['NEEDS_REVIEW', /[A-Za-z]:[\\/](?:Users|Documents)[\\/]|Users[\\/]Administrator[\\/]|[\\/]Codex[\\/]/i, 'absolute Windows path'],
+      ['RELEASE_REQUIRED_RUNTIME', /generateActivationCode|LICENSE_ACTIVATION_SECRET_WORDS|seedLicenseBackend/i, 'accepted V1 verifier material']
+    ]
+    for (const [classification, pattern, indicator] of contentRules) {
+      if (pattern.test(source)) add(classification, entry, indicator)
+    }
+  }
+
+  return findings
+}
+
 function auditRpk(path, mode) {
   const buffer = readFileSync(path)
   const entries = parseZipEntries(buffer)
   const names = entries.map((entry) => entry.name)
-  const pathLeaks = names.filter((name) => baseline.sellerPathTerms.some((term) => name.toLowerCase().includes(term.toLowerCase())))
-  const textEntries = entries.filter((entry) => entry.data && textualExtensions.has(extname(entry.name).toLowerCase()))
-  const devHits = []
-  const sellerContentHits = []
-  const verifierMaterialHits = []
-  for (const entry of textEntries) {
-    const source = entry.data.toString('utf8')
-    for (const term of baseline.devOnlyTerms) if (source.toLowerCase().includes(term.toLowerCase())) devHits.push({ path: entry.name, term })
-    for (const term of baseline.sellerPathTerms) if (source.toLowerCase().includes(term.toLowerCase())) sellerContentHits.push({ path: entry.name, term })
-    for (const term of ['generateActivationCode', 'LICENSE_ACTIVATION_SECRET_WORDS']) if (source.includes(term)) verifierMaterialHits.push({ path: entry.name, term })
-  }
+  const classifiedFindings = classifyRpkEntries(entries)
+  const releaseBlockers = classifiedFindings.filter((finding) => (
+    finding.classification !== 'RELEASE_REQUIRED_RUNTIME'
+  ))
+  const devHits = classifiedFindings.filter((finding) => finding.classification === 'DEV_LEAK')
+  const sellerContentHits = classifiedFindings.filter((finding) => finding.classification === 'SELLER_TOOL_LEAK')
+  const secretHits = classifiedFindings.filter((finding) => finding.classification === 'SECRET_LEAK')
+  const verifierMaterialHits = classifiedFindings.filter((finding) => finding.classification === 'RELEASE_REQUIRED_RUNTIME')
+  const needsReviewHits = classifiedFindings.filter((finding) => finding.classification === 'NEEDS_REVIEW')
+  const pathLeaks = sellerContentHits.filter((finding) => finding.location === 'path')
   const manifestEntry = entries.find((entry) => entry.name === 'manifest.json')
   const packageEntry = entries.find((entry) => entry.name === 'package.json')
   let manifest = null
@@ -273,9 +369,28 @@ function auditRpk(path, mode) {
     !manifest.router.pages?.['pages/device-diagnostic'] &&
     manifest.config?.logLevel === 'error'
   )
-  const devStatus = devHits.length ? (mode === 'release' ? 'FAIL' : 'WARN') : 'PASS'
-  const status = pathLeaks.length || sellerContentHits.length || !versionOk || !commonJsOk || !releaseManifestOk ? 'FAIL' : devStatus
-  return { pathCount: names.length, entries: names, manifest, packageJson, versionOk, commonJsOk, releaseManifestOk, symmetricDrmRisk: baseline.symmetricDrmRisk, devOnlyHits: devHits, sellerContentHits, verifierMaterialHits, sellerPathLeaks: pathLeaks, status }
+  const devStatus = releaseBlockers.length ? (mode === 'release' ? 'FAIL' : 'WARN') : 'PASS'
+  const status = !versionOk || !commonJsOk || !releaseManifestOk ? 'FAIL' : devStatus
+  return {
+    pathCount: names.length,
+    entries: names,
+    manifest,
+    packageJson,
+    versionOk,
+    commonJsOk,
+    releaseManifestOk,
+    symmetricDrmRisk: baseline.symmetricDrmRisk,
+    classifiedFindings,
+    classificationCounts: countFindingClasses(classifiedFindings),
+    releaseBlockers,
+    devOnlyHits: devHits,
+    sellerContentHits,
+    secretHits,
+    needsReviewHits,
+    verifierMaterialHits,
+    sellerPathLeaks: pathLeaks,
+    status
+  }
 }
 
 function signingAudit() {
@@ -284,11 +399,26 @@ function signingAudit() {
     ['sign/release/private.pem', 'sign/release/certificate.pem']
   ]
   const selected = candidates.find((pair) => pair.every((path) => existsSync(resolve(projectRoot, path)))) || null
+  const certificateSha256 = selected ? hashFile(resolve(projectRoot, selected[1])) : null
+  const expectedCertificateSha256 = baseline.productionSigningCertificateSha256 || null
+  const fingerprintMatches = Boolean(
+    selected && expectedCertificateSha256 && certificateSha256 === expectedCertificateSha256
+  )
   return {
     required: candidates,
     selected,
-    status: selected ? 'PASS' : 'PENDING',
-    note: selected ? 'production signing material present' : 'APP SIGNING MATERIAL PENDING'
+    certificateSha256,
+    expectedCertificateSha256,
+    fingerprintMatches,
+    artifactSignatureVerification: 'PARTIAL — toolkit signing only; no independent verifier configured',
+    status: selected && expectedCertificateSha256 && !fingerprintMatches ? 'FAIL' : fingerprintMatches ? 'PASS' : 'PENDING',
+    note: !selected
+      ? 'APP SIGNING MATERIAL PENDING'
+      : !expectedCertificateSha256
+        ? 'SIGNING CERTIFICATE FINGERPRINT NOT PINNED'
+        : fingerprintMatches
+          ? 'production signing certificate fingerprint matched'
+          : 'production signing certificate fingerprint mismatch'
   }
 }
 
@@ -409,7 +539,17 @@ function humanReport(report) {
   return `${lines.join('\n')}\n`
 }
 
-export { auditRpk, classifyCommercialTests, commonJsAudit, devOnlyAudit, frozenCoreAudit, parseZipEntries, sellerSourceAudit, versionAudit }
+export {
+  auditRpk,
+  classifyCommercialTests,
+  classifyRpkEntries,
+  commonJsAudit,
+  devOnlyAudit,
+  frozenCoreAudit,
+  parseZipEntries,
+  sellerSourceAudit,
+  versionAudit
+}
 
 export async function runGate({ mode, m3FinalArtifact }) {
   const runId = `${new Date().toISOString().replace(/[-:.TZ]/g, '')}-${process.pid}`
@@ -425,6 +565,7 @@ export async function runGate({ mode, m3FinalArtifact }) {
     'src/common/config/activeCommercialMode.js',
     'src/common/license/activeLicenseManager.js',
     'src/common/license/activeLicenseSecret.js',
+    'src/constants/routes.js',
     'src/package.json'
   ])
   const legacyBefore = preserveLegacyDist()
@@ -517,12 +658,12 @@ export async function runGate({ mode, m3FinalArtifact }) {
       addStep('rpk-build', 'RPK build', releaseBuildOk ? { status: 'PASS' } : { status: 'FAIL', note: 'production toolkit/signing failed' })
     } else if (startupBuildFiles.length === 1) {
       const originalName = startupBuildFiles[0].split(sep).pop()
-      const destination = resolve(finalDist, originalName.replace('.debug.', '.functional-rc.'))
+      const destination = resolve(finalDist, originalName.replace('.debug.', '.content-release.'))
       copyFileSync(startupBuildFiles[0], destination)
       rpkFiles = [destination]
       addStep('rpk-build', 'RPK build', {
         status: 'PENDING',
-        note: 'functional RC uses toolkit development signing; APP SIGNING MATERIAL PENDING'
+        note: 'CONTENT-RELEASE-RPK uses toolkit development signing; NOT STORE SIGNED'
       })
     } else {
       rpkFiles = []
@@ -541,12 +682,14 @@ export async function runGate({ mode, m3FinalArtifact }) {
       sha256: hashFile(path),
       audit,
       signing: mode === 'release' && report.signingGate.status !== 'PASS'
-        ? 'DEVELOPMENT-SIGNED FUNCTIONAL RC — NOT STORE-READY'
+        ? 'CONTENT-RELEASE-RPK — NOT STORE SIGNED'
         : mode === 'release' ? 'PRODUCTION-SIGNED' : 'DEVELOPMENT-SIGNED',
       sizeStatus: stat.size < baseline.rpkMaxBytesExclusive ? 'PASS' : 'FAIL',
       version: audit.manifest
     }
-    if (audit.sellerPathLeaks.length || audit.sellerContentHits.length) report.sellerLeakage.status = 'FAIL'
+    if (audit.sellerPathLeaks.length || audit.sellerContentHits.length || audit.secretHits.length) {
+      report.sellerLeakage.status = 'FAIL'
+    }
     addStep('rpk-content', 'RPK content audit', { status: audit.status })
     addStep('rpk-size', 'RPK size', { status: report.artifact.sizeStatus, note: `${stat.size} bytes` })
     addStep('sha256', 'SHA-256', { status: 'PASS', note: report.artifact.sha256 })

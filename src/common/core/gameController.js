@@ -93,6 +93,18 @@ export function createGameController(options) {
     return result
   }
 
+  async function acceptAndPersist(nextState) {
+    const previousState = state
+    const accepted = acceptState(nextState)
+    if (!accepted.ok) return accepted
+    const saved = await persist()
+    if (!saved.ok) {
+      state = previousState
+      return saved
+    }
+    return { ok: true }
+  }
+
   return {
     async boot() {
       const configValidation = validateConfigReferences()
@@ -178,22 +190,20 @@ export function createGameController(options) {
         return { ok: false, code: 'INVALID_CONFIG_REFERENCE', message: '配置错误，无法开始游戏' }
       }
       const initialState = createDefaultGameState(editionConfig)
-      hasSavedGame = true
       const seed = deriveSessionSeed(initialState.day, now())
       const prepared = beginBasicDay(initialState, seed, editionConfig)
       if (!prepared.ok) return prepared
-      const accepted = acceptState(prepared.state)
-      if (!accepted.ok) return accepted
-      await persist()
+      const committed = await acceptAndPersist(prepared.state)
+      if (!committed.ok) return committed
+      hasSavedGame = true
       return { ok: true, state: deepClone(state) }
     },
 
     async goToStock() {
       const result = enterStocking(state)
       if (!result.ok) return result
-      const accepted = acceptState(result.state)
-      if (!accepted.ok) return accepted
-      await persist()
+      const committed = await acceptAndPersist(result.state)
+      if (!committed.ok) return committed
       return { ok: true, state: deepClone(state) }
     },
 
@@ -239,9 +249,8 @@ export function createGameController(options) {
     async beginBusiness(purchasePlan) {
       const result = startBusiness(state, purchasePlan, editionConfig)
       if (!result.ok) return result
-      const accepted = acceptState(result.state)
-      if (!accepted.ok) return accepted
-      await persist()
+      const committed = await acceptAndPersist(result.state)
+      if (!committed.ok) return committed
       return { ok: true, state: deepClone(state) }
     },
 
@@ -371,9 +380,8 @@ export function createGameController(options) {
     async endBusiness() {
       const result = completeBusiness(state)
       if (!result.ok) return result
-      const accepted = acceptState(result.state)
-      if (!accepted.ok) return accepted
-      await persist()
+      const committed = await acceptAndPersist(result.state)
+      if (!committed.ok) return committed
       return { ok: true, state: deepClone(state) }
     },
 
@@ -383,18 +391,16 @@ export function createGameController(options) {
       }
       const result = applySettlement(state)
       if (!result.ok) return result
-      const accepted = acceptState(result.state)
-      if (!accepted.ok) return accepted
-      await persist()
+      const committed = await acceptAndPersist(result.state)
+      if (!committed.ok) return committed
       return { ok: true, state: deepClone(state), alreadyApplied: false }
     },
 
     async buyUpgrade(upgradeId) {
       const result = purchaseUpgrade(state, upgradeId, editionConfig)
       if (!result.ok) return result
-      const accepted = acceptState(result.state)
-      if (!accepted.ok) return accepted
-      await persist()
+      const committed = await acceptAndPersist(result.state)
+      if (!committed.ok) return committed
       return { ok: true, state: deepClone(state) }
     },
 
@@ -408,9 +414,8 @@ export function createGameController(options) {
         if (!prepared.ok) return prepared
         nextState = prepared.state
       }
-      const accepted = acceptState(nextState)
-      if (!accepted.ok) return accepted
-      await persist()
+      const committed = await acceptAndPersist(nextState)
+      if (!committed.ok) return committed
       return { ok: true, state: deepClone(state) }
     },
 
@@ -419,10 +424,9 @@ export function createGameController(options) {
         ...state,
         settings: { ...state.settings, vibrationEnabled: enabled === true }
       }
-      const accepted = acceptState(nextState)
-      if (!accepted.ok) return accepted
+      const committed = await acceptAndPersist(nextState)
+      if (!committed.ok) return committed
       vibrationService.setEnabled(enabled === true)
-      await persist()
       return { ok: true, state: deepClone(state) }
     },
 

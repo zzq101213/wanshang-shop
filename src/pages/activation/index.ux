@@ -97,11 +97,13 @@ export default {
     activationFlow: null,
     sessionGeneration: 0,
     destroyed: false,
+    pageActive: false,
     alreadyActivated: false
   },
 
   onShow() {
     this.destroyed = false
+    this.pageActive = true
     if (this.initialized) return
     this.initialized = true
     const sessionGeneration = ++this.sessionGeneration
@@ -112,18 +114,32 @@ export default {
     return this.loadEntitlement(sessionGeneration)
   },
 
+  onHide() {
+    this.deactivateSession(false)
+  },
+
   onDestroy() {
-    this.destroyed = true
+    this.deactivateSession(true)
+  },
+
+  deactivateSession(destroyed) {
+    this.pageActive = false
+    this.destroyed = destroyed === true
+    this.initialized = false
     this.sessionGeneration += 1
     if (this.activationFlow && typeof this.activationFlow.cancel === 'function') {
       this.activationFlow.cancel()
     }
+    this.activationFlow = null
     if (this.navigationTimer) clearTimeout(this.navigationTimer)
     this.navigationTimer = null
+    this.loadingDevice = false
+    this.activating = false
+    this.navigationLocked = false
   },
 
   isSessionCurrent(generation) {
-    return !this.destroyed && generation === this.sessionGeneration
+    return this.pageActive && !this.destroyed && generation === this.sessionGeneration
   },
 
   async loadEntitlement(generation) {
