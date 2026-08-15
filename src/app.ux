@@ -9,7 +9,11 @@ import { activeEditionConfig } from './common/config/activeEdition.js'
 import { createDeviceIdentityService } from './common/license/deviceIdentityService.js'
 import { createActiveLicenseManager } from './common/license/activeLicenseManager.js'
 import { createVelaDeviceIdProvider } from './common/license/velaDeviceIdProvider.js'
-import { createTrialEntitlement } from './common/license/entitlement.js'
+import {
+  createDegradedTrialEntitlement,
+  createTrialEntitlement,
+  isEntitlementDegraded
+} from './common/license/entitlement.js'
 import { buildProvenanceMarker } from './common/config/buildProvenance.js'
 
 console.info('[wrist-shop:start] app module loaded')
@@ -35,10 +39,14 @@ export default {
   buildProvenanceMarker,
   entitlement: createTrialEntitlement(),
   entitlementPromise: null,
+  entitlementReadInFlight: null,
+  automaticEntitlementRetryUsed: false,
   bootPromise: null,
 
   onCreate() {
     console.info('[wrist-shop:start] app onCreate')
+    this.automaticEntitlementRetryUsed = false
+    this.entitlementReadInFlight = null
     this.bootPromise = game.boot().catch((error) => {
       return {
         ok: false,
@@ -47,7 +55,10 @@ export default {
         cause: String(error && error.message ? error.message : error)
       }
     })
-    this.entitlementPromise = this.refreshEntitlement()
+    // The Vela storage implementation is concurrency-sensitive on the target
+    // device. Finish the bounded game-save read before starting the license
+    // read so only one @system.storage.get is pending during startup.
+    this.entitlementPromise = this.bootPromise.then(() => this.refreshEntitlement())
     this.bootPromise.then((result) => {
       if (result.ok) {
         console.info('[wrist-shop:start] app boot ready')
@@ -84,20 +95,43 @@ export default {
   },
 
   refreshEntitlement() {
+    if (this.entitlementReadInFlight) return this.entitlementReadInFlight
     const pending = licenseManager.getEntitlement().catch(() => {
-      return createTrialEntitlement('LICENSE_ENTITLEMENT_UNAVAILABLE')
+      return createDegradedTrialEntitlement('LICENSE_ENTITLEMENT_UNAVAILABLE')
     }).then((entitlement) => {
       this.entitlement = entitlement && entitlement.mode
         ? entitlement
-        : createTrialEntitlement('LICENSE_ENTITLEMENT_INVALID')
+        : createDegradedTrialEntitlement('LICENSE_ENTITLEMENT_INVALID')
       return this.getEntitlement()
     })
-    this.entitlementPromise = pending
-    return pending
+    const tracked = pending.finally(() => {
+      if (this.entitlementReadInFlight === tracked) this.entitlementReadInFlight = null
+    })
+    this.entitlementReadInFlight = tracked
+    this.entitlementPromise = tracked
+    return tracked
   },
 
   whenEntitlementReady() {
     return this.entitlementPromise || Promise.resolve(this.getEntitlement())
+  },
+
+  retryEntitlementAfterStartup() {
+    if (!isEntitlementDegraded(this.entitlement)) {
+      return Promise.resolve(this.getEntitlement())
+    }
+    if (this.automaticEntitlementRetryUsed) {
+      return this.entitlementReadInFlight || Promise.resolve(this.getEntitlement())
+    }
+    this.automaticEntitlementRetryUsed = true
+    return this.refreshEntitlement()
+  },
+
+  recheckEntitlement() {
+    if (!isEntitlementDegraded(this.entitlement)) {
+      return Promise.resolve(this.getEntitlement())
+    }
+    return this.refreshEntitlement()
   }
 }
 </script>

@@ -54,6 +54,7 @@ export default {
       entryId: GAMEPLAY_ENTRY.BRIEFING,
       state,
       entitlement,
+      onUnconfirmed: () => router.replace({ uri: ROUTES.HOME }),
       onBlocked: () => router.replace({ uri: ROUTES.TRIAL_GATE })
     })
     if (!access.allowed) return

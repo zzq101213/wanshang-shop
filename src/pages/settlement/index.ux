@@ -36,7 +36,8 @@ import { balanceConfig } from '../../common/config/balance.js'
 import {
   GAMEPLAY_ENTRY,
   canContinueAfterSettlement,
-  guardCommercialGameplayEntry
+  guardCommercialGameplayEntry,
+  requiresEntitlementConfirmationForSave
 } from '../../common/license/trialGate.js'
 
 export default {
@@ -72,6 +73,7 @@ export default {
       entryId: GAMEPLAY_ENTRY.SETTLEMENT,
       state,
       entitlement,
+      onUnconfirmed: () => router.replace({ uri: ROUTES.HOME }),
       onBlocked: () => router.replace({ uri: ROUTES.TRIAL_GATE })
     })
     if (!access.allowed) return
@@ -161,7 +163,16 @@ export default {
 
   async continueGame() {
     const state = this.$app.$def.game.getState()
-    if (!canContinueAfterSettlement(state, this.$app.$def.getEntitlement())) {
+    let entitlement = this.$app.$def.getEntitlement()
+    const nextDayState = { day: state.day + 1 }
+    if (requiresEntitlementConfirmationForSave(nextDayState, entitlement)) {
+      entitlement = await this.$app.$def.recheckEntitlement()
+      if (requiresEntitlementConfirmationForSave(nextDayState, entitlement)) {
+        this.errorMessage = '授权状态暂时无法确认，请重试。'
+        return
+      }
+    }
+    if (!canContinueAfterSettlement(state, entitlement)) {
       router.push({ uri: ROUTES.TRIAL_GATE })
       return
     }

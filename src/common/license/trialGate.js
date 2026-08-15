@@ -1,4 +1,4 @@
-import { LICENSE_MODE } from './entitlement.js'
+import { LICENSE_MODE, isEntitlementDegraded } from './entitlement.js'
 
 export const TRIAL_MAX_DAY = 3
 
@@ -32,6 +32,15 @@ export function requiresFullLicenseForSave(state, entitlement) {
   return Boolean(state) && !canPlayDay(state.day, entitlement)
 }
 
+export function requiresEntitlementConfirmationForSave(state, entitlement) {
+  return Boolean(
+    state &&
+    isCanonicalGameDay(state.day) &&
+    state.day > TRIAL_MAX_DAY &&
+    isEntitlementDegraded(entitlement)
+  )
+}
+
 export function canContinueAfterSettlement(state, entitlement) {
   if (!state || !isCanonicalGameDay(state.day)) return false
   return canPlayDay(state.day + 1, entitlement)
@@ -43,6 +52,15 @@ export function guardCommercialGameplayEntry(input) {
     return {
       allowed: false,
       code: 'INVALID_GAMEPLAY_ENTRY'
+    }
+  }
+
+  if (requiresEntitlementConfirmationForSave(context.state, context.entitlement)) {
+    if (typeof context.onUnconfirmed === 'function') context.onUnconfirmed()
+    return {
+      allowed: false,
+      entryId: context.entryId,
+      code: 'LICENSE_STATUS_UNCONFIRMED'
     }
   }
 

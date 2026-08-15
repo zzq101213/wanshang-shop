@@ -15,13 +15,19 @@
 <script>
 import router from '@system.router'
 import { ROUTES } from '../../constants/routes.js'
+import { isEntitlementDegraded } from '../../common/license/entitlement.js'
 
 export default {
   private: {
     message: '你已完成前 3 天经营体验。\n激活正式版即可继续经营，\n当前存档会完整保留。'
   },
 
-  onShow() {
+  async onShow() {
+    const entitlement = await this.$app.$def.whenEntitlementReady()
+    if (isEntitlementDegraded(entitlement)) {
+      router.replace({ uri: ROUTES.HOME })
+      return
+    }
     const state = this.$app.$def.game.getState()
     if (state.day > 4 || (state.day >= 4 && state.phase !== 'SETTLEMENT')) {
       this.message = '当前进度属于正式版内容。\n激活正式版后可继续，\n原有存档不会丢失。'

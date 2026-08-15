@@ -73,18 +73,49 @@ if (packedEntryMap) {
 const storage = new Map()
 let storageReadFailure = false
 let storageWriteFailureKey = ''
+let storageGetDelayMs = 0
+let rejectConcurrentStorageGets = false
+let activeStorageGets = 0
+let maxConcurrentStorageGets = 0
+let licenseReadFailuresRemaining = 0
+let licenseStorageReadCount = 0
 let deviceIdAvailable = true
 let deviceIdCalls = 0
 const routerActions = []
 const systemModules = {
   '@app-module/system.storage': {
     get(options) {
-      if (storageReadFailure) {
-        options.fail('forced startup read failure', 1)
-        return
+      activeStorageGets += 1
+      maxConcurrentStorageGets = Math.max(maxConcurrentStorageGets, activeStorageGets)
+      const concurrentFailure = rejectConcurrentStorageGets && activeStorageGets > 1
+
+      const settle = () => {
+        activeStorageGets -= 1
+        if (concurrentFailure) {
+          options.fail('forced concurrent storage read failure', 4)
+          return
+        }
+        if (storageReadFailure) {
+          options.fail('forced startup read failure', 1)
+          return
+        }
+        if (options.key === 'wrist_shop_license_v1') {
+          licenseStorageReadCount += 1
+          if (licenseReadFailuresRemaining > 0) {
+            licenseReadFailuresRemaining -= 1
+            options.fail('forced transient license read failure', 5)
+            return
+          }
+        }
+        const value = storage.has(options.key) ? storage.get(options.key) : options.default || ''
+        options.success(value)
       }
-      const value = storage.has(options.key) ? storage.get(options.key) : options.default || ''
-      options.success(value)
+
+      if (storageGetDelayMs > 0) {
+        setTimeout(settle, storageGetDelayMs)
+      } else {
+        settle()
+      }
     },
     set(options) {
       if (storageWriteFailureKey === options.key) {
@@ -183,7 +214,7 @@ const createReadyApp = async (label, options = {}) => {
 const loadHomePage = async (app, label) => {
   const page = await loadBundle(homeBundlePath, `home-${label}`)
   page.$app = { $def: app }
-  page.onShow.call(page)
+  await page.onShow.call(page)
   await app.whenEntitlementReady.call(app)
   page.refresh.call(page)
   return page
@@ -243,6 +274,31 @@ try {
   expect(activeHome.licenseMode === 'FULL', 'active: cold start did not restore FULL mode')
   expect(deviceIdCalls === 0, 'active: cold start called the device API')
   expect(routerActions.length === 0, 'active: HOME-first startup redirected unexpectedly')
+
+  storageGetDelayMs = 10
+  rejectConcurrentStorageGets = true
+  activeStorageGets = 0
+  maxConcurrentStorageGets = 0
+  licenseStorageReadCount = 0
+  deviceIdCalls = 0
+  const serializedApp = await createReadyApp('storage-serialized')
+  const serializedHome = await loadHomePage(serializedApp, 'storage-serialized')
+  expect(serializedHome.licenseMode === 'FULL', 'serialized startup: valid license was not restored')
+  expect(maxConcurrentStorageGets === 1, `serialized startup: max concurrent gets was ${maxConcurrentStorageGets}`)
+  expect(deviceIdCalls === 0, 'serialized startup: startup called the device API')
+  storageGetDelayMs = 0
+  rejectConcurrentStorageGets = false
+  activeStorageGets = 0
+
+  licenseReadFailuresRemaining = 1
+  licenseStorageReadCount = 0
+  deviceIdCalls = 0
+  const retryApp = await createReadyApp('license-transient-retry')
+  const retryHome = await loadHomePage(retryApp, 'license-transient-retry')
+  expect(retryHome.licenseMode === 'FULL', 'transient retry: HOME did not recover FULL mode')
+  expect(licenseStorageReadCount === 2, `transient retry: expected 2 license reads, got ${licenseStorageReadCount}`)
+  expect(deviceIdCalls === 0, 'transient retry: startup called the device API')
+  licenseReadFailuresRemaining = 0
 
   if (productionVectorComplete) {
     const record = (deviceCode, activationCode) => JSON.stringify({
@@ -371,7 +427,8 @@ try {
 
   console.log(
     `STARTUP_BUNDLE_OK entry=home scenarios=${scenarios.map((item) => item.label).join(',')},` +
-    'license-inactive,license-active,activation,save-license-isolation,corrupt-license,' +
+    'license-inactive,license-active,startup-storage-serialized,license-transient-retry,' +
+    'activation,save-license-isolation,corrupt-license,' +
     'license-write-failure,device-unavailable,trial-gate' +
     (productionVectorComplete
       ? ',production-vector-valid,production-vector-wrong-code,production-vector-wrong-device'

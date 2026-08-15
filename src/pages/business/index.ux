@@ -122,6 +122,7 @@ export default {
         : GAMEPLAY_ENTRY.BUSINESS,
       state,
       entitlement,
+      onUnconfirmed: () => router.replace({ uri: ROUTES.HOME }),
       onBlocked: () => router.replace({ uri: ROUTES.TRIAL_GATE })
     })
     if (!access.allowed) return

@@ -58,8 +58,14 @@
 import router from '@system.router'
 import { getRouteForPhase, ROUTES } from '../../constants/routes.js'
 import { versionConfig } from '../../common/config/version.js'
-import { LICENSE_MODE } from '../../common/license/entitlement.js'
-import { requiresFullLicenseForSave } from '../../common/license/trialGate.js'
+import {
+  LICENSE_MODE,
+  isEntitlementDegraded
+} from '../../common/license/entitlement.js'
+import {
+  requiresEntitlementConfirmationForSave,
+  requiresFullLicenseForSave
+} from '../../common/license/trialGate.js'
 
 export default {
   private: {
@@ -91,15 +97,18 @@ export default {
     console.info('[wrist-shop:start] home onReady')
   },
 
-  onShow() {
+  async onShow() {
     console.info('[wrist-shop:start] home onShow')
-    Promise.all([
+    await Promise.all([
       this.$app.$def.whenReady(),
       this.$app.$def.whenEntitlementReady()
-    ]).then(() => {
-      console.info('[wrist-shop:start] home boot resolved')
+    ])
+    console.info('[wrist-shop:start] home boot resolved')
+    this.refresh()
+    if (isEntitlementDegraded(this.$app.$def.getEntitlement())) {
+      await this.$app.$def.retryEntitlementAfterStartup()
       this.refresh()
-    })
+    }
   },
 
   refresh() {
@@ -125,7 +134,9 @@ export default {
     this.licenseMode = entitlement.mode
     this.licenseLabel = entitlement.mode === LICENSE_MODE.FULL
       ? '正式版 · 已激活'
-      : '激活正式版'
+      : isEntitlementDegraded(entitlement)
+        ? '授权状态暂未确认'
+        : '体验3天 · 激活正式版'
     if (this.saveUnavailable) {
       this.dayStatus = '存档待确认'
       this.welcomeText = this.saveCommitUnknown
@@ -158,6 +169,11 @@ export default {
       this.primaryHint = '准备今天的商品'
       this.welcomeText = '今天卖什么？'
     }
+    if (requiresEntitlementConfirmationForSave(state, entitlement)) {
+      this.errorMessage = '授权状态暂时无法确认，请重试。'
+      this.primaryLabel = '重新确认'
+      this.primaryHint = '确认授权后继续当前进度'
+    }
   },
 
   getDayStatus(phase) {
@@ -187,7 +203,18 @@ export default {
       return
     }
     const state = game.getState()
-    if (requiresFullLicenseForSave(state, this.$app.$def.getEntitlement())) {
+    let entitlement = this.$app.$def.getEntitlement()
+    if (requiresEntitlementConfirmationForSave(state, entitlement)) {
+      entitlement = await this.$app.$def.recheckEntitlement()
+      this.refresh()
+      if (requiresEntitlementConfirmationForSave(state, entitlement)) {
+        this.errorMessage = '授权状态暂时无法确认，请重试。'
+        this.primaryLabel = '重新确认'
+        this.primaryHint = '确认授权后继续当前进度'
+        return
+      }
+    }
+    if (requiresFullLicenseForSave(state, entitlement)) {
       router.push({ uri: ROUTES.TRIAL_GATE })
       return
     }

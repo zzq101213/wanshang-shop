@@ -1,6 +1,7 @@
 import { DEFAULT_LICENSE_OPERATION_TIMEOUT_MS, runAsyncOperation } from './asyncOperation.js'
 import { createLicenseStorage } from './licenseStorage.js'
 import {
+  createDegradedTrialEntitlement,
   createFullEntitlement,
   createTrialEntitlement
 } from './entitlement.js'
@@ -121,7 +122,15 @@ export function createLicenseManager(options) {
   // prevent the game from opening in trial mode.
   async function getEntitlement() {
     const loaded = await storage.load()
-    if (!loaded.ok) return createTrialEntitlement(loaded.code)
+    if (!loaded.ok) {
+      if (
+        loaded.code === 'LICENSE_STORAGE_READ_FAILED' ||
+        loaded.code === 'LICENSE_STORAGE_READ_TIMEOUT'
+      ) {
+        return createDegradedTrialEntitlement(loaded.code)
+      }
+      return createTrialEntitlement(loaded.code)
+    }
     if (!loaded.value) return createTrialEntitlement()
 
     const recordValidation = validateRecord(loaded.value, backend)
