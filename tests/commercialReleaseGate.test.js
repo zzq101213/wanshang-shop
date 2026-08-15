@@ -68,6 +68,7 @@ test('release gate audits preserve the CommonJS P0 and app version contract', ()
 test('frozen core audit matches the M3 business baseline', () => {
   const result = frozenCoreAudit()
   assert.equal(result.status, 'PASS')
+  assert.deepEqual(result.unapprovedCoreDiff, [])
   assert.equal(result.businessWorkingTreeShaMatch, true)
   assert.equal(result.unexpectedProductionChanges.length, 0)
   assert.deepEqual(

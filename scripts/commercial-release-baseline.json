@@ -31,6 +31,11 @@
       "diffSha256": "F31DC5D362C5E01F94358225598469FCA7386E02A6C6CF85E023F507BA34D085"
     }
   ],
+  "approvedCustomerArtAssets": [
+    "src/common/assets/customers/snackFan.png",
+    "src/common/assets/customers/hurried.png",
+    "src/common/assets/customers/richStudent.png"
+  ],
   "productionAllowPrefixes": [
     "src/app.ux",
     "src/manifest.json",

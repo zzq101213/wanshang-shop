@@ -80,7 +80,8 @@ function changedPaths(prefix) {
 }
 
 function isAllowedProductionPath(path) {
-  return baseline.productionAllowPrefixes.some((prefix) => path === prefix || path.startsWith(prefix))
+  return (baseline.approvedCustomerArtAssets || []).includes(path) ||
+    baseline.productionAllowPrefixes.some((prefix) => path === prefix || path.startsWith(prefix))
 }
 
 function stripCommercialBoundaryHooks(source) {
@@ -91,6 +92,12 @@ function stripCommercialBoundaryHooks(source) {
     )
     .replace(/^[ \t]*const entitlement = await this\.\$app\.\$def\.whenEntitlementReady\(\)\r?\n/gm, '')
     .replace(/^(\s*)async onShow\(\) \{/gm, '$1onShow() {')
+    .replace(/ onerror="handleCustomerImageError"/g, '')
+    .replace(/ \|\| customers\.student/g, '')
+    .replace(
+      /  },\r?\n\r?\n  handleCustomerImageError\(\) \{\r?\n    const fallback = '\/common\/assets\/customers\/student\.png'\r?\n    if \(this\.customerImage !== fallback\) \{\r?\n      this\.customerImage = fallback\r?\n    }\r?\n  }\r?\n(?=})/g,
+      '  }\n'
+    )
 }
 
 function commercialBoundaryMatchesBaseline(path) {

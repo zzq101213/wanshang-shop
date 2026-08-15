@@ -20,7 +20,7 @@
       <text class="challenge-text">{{challengeStatus}}</text>
       <div class="{{customerCardClass}}">
         <text class="emergency-text" if="{{isEmergency}}">紧急订单 ×2</text>
-        <image class="customer-image" src="{{customerImage}}"></image>
+        <image class="customer-image" src="{{customerImage}}" onerror="handleCustomerImageError"></image>
         <text class="customer-name">{{customerName}}</text>
         <text class="order-text">{{orderText}}</text>
         <text class="wait-text">等待 {{waitSeconds}} 秒</text>
@@ -278,7 +278,7 @@ export default {
 
     this.$app.$def.game.notifyCustomerAppeared(nextIndex)
     this.customerStartAt = Date.now()
-    const customer = customers[order.customerType]
+    const customer = customers[order.customerType] || customers.student
     this.customerName = customer.name
     this.customerImage = `/common/assets/customers/${order.customerType}.png`
     this.$app.$def.game.setCurrentOrderRemaining(JSON.parse(JSON.stringify(items)))
@@ -459,6 +459,13 @@ export default {
   onDestroy() {
     if (this.timer) this.timer.destroy()
     if (this.unsubscribeLifecycle) this.unsubscribeLifecycle()
+  },
+
+  handleCustomerImageError() {
+    const fallback = '/common/assets/customers/student.png'
+    if (this.customerImage !== fallback) {
+      this.customerImage = fallback
+    }
   }
 }
 </script>
