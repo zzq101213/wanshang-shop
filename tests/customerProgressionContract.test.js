@@ -11,6 +11,8 @@ import { validateCustomerPlan } from '../src/common/core/customerPlanValidator.j
 
 const CRITICAL_DAYS = [1, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30]
 const PLANS_PER_DAY = 1000
+const ALL_DAYS = Array.from({ length: 30 }, (_, index) => index + 1)
+const NON_CRITICAL_PLANS_PER_DAY = 100
 
 function getShopLevel(day) {
   if (day >= 12) return 5
@@ -54,7 +56,10 @@ test('canonical Day1-Day30 production plans satisfy the generator-validator cont
     byDay: {}
   }
 
-  for (const day of CRITICAL_DAYS) {
+  for (const day of ALL_DAYS) {
+    const planCount = CRITICAL_DAYS.includes(day)
+      ? PLANS_PER_DAY
+      : NON_CRITICAL_PLANS_PER_DAY
     const dayStats = {
       plans: 0,
       retryAttempts: 0,
@@ -66,7 +71,7 @@ test('canonical Day1-Day30 production plans satisfy the generator-validator cont
       plansWithNewCustomer: 0
     }
 
-    for (let sample = 1; sample <= PLANS_PER_DAY; sample += 1) {
+    for (let sample = 1; sample <= planCount; sample += 1) {
       const state = createProductionState(day, sample)
       const initialSeed = (day * 1000003 + sample * 7919) >>> 0
       const generated = generateDayContent({
@@ -141,6 +146,7 @@ test('canonical Day1-Day30 production plans satisfy the generator-validator cont
     validationFailures: report.validationFailures,
     safePreset: report.safePreset,
     retryAttempts: report.retryAttempts,
+    coveredDays: Object.keys(report.byDay).length,
     byDay: Object.fromEntries(CRITICAL_DAYS.map((day) => [day, {
       safePresetRate: report.byDay[day].safePresetRate,
       retryAttempts: report.byDay[day].retryAttempts,
@@ -150,6 +156,7 @@ test('canonical Day1-Day30 production plans satisfy the generator-validator cont
   }
   console.log(`CUSTOMER_PROGRESSION_CONTRACT ${JSON.stringify(summary)}`)
   assert.ok(report.generatedCustomers >= 10000)
+  assert.equal(Object.keys(report.byDay).length, 30)
   assert.equal(report.productNotAllowed, 0)
   assert.equal(report.validationFailures, 0)
   assert.equal(report.safePreset, 0)
