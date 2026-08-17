@@ -29,6 +29,11 @@
       "path": "src/common/services/saveService.js",
       "reason": "Release blocker: expose explicit read states and treat uncancellable write timeout as COMMIT_UNKNOWN",
       "diffSha256": "F31DC5D362C5E01F94358225598469FCA7386E02A6C6CF85E023F507BA34D085"
+    },
+    {
+      "path": "src/common/core/customerGenerator.js",
+      "reason": "Community release hotfix: intersect unlocked demand candidates with explicit customer allowedProducts without weakening plan validation",
+      "diffSha256": "07B5AF06A2EB085A6019DB324AEC50512E41578AB85E927002C3905E38BB970A"
     }
   ],
   "approvedCustomerArtAssets": [

@@ -27,6 +27,15 @@ function getCustomerWeight(customerType, eventId) {
   return (customer.baseWeight || 0) * (Number(multipliers && multipliers[customerType]) || 1)
 }
 
+export function getCustomerProductCandidates(customerType, unlockedProductIds) {
+  const eligibleIds = getEligibleProductIds(unlockedProductIds || [])
+  const customer = customers[customerType]
+  if (!customer) return []
+  if (!Array.isArray(customer.allowedProducts)) return eligibleIds
+  const allowed = new Set(customer.allowedProducts)
+  return eligibleIds.filter((productId) => allowed.has(productId))
+}
+
 export function getSecondaryOrderStrategy(roll) {
   const value = Number(roll)
   if (value < 0.70) return 'REPEAT_ANCHOR'
@@ -76,8 +85,14 @@ export function createBaseCustomerPlan(context) {
     if (day >= 6) weights.push({ value: 'snackFan', weight: getCustomerWeight('snackFan', context.eventId) })
     if (day >= 8) weights.push({ value: 'hurried', weight: getCustomerWeight('hurried', context.eventId) })
     if (day >= 10) weights.push({ value: 'richStudent', weight: getCustomerWeight('richStudent', context.eventId) })
-    const customerPick = random.weightedPick(weights)
-    const customerType = customerPick && customerPick.ok ? customerPick.value : 'student'
+    const legalWeights = weights.filter((item) => (
+      getCustomerProductCandidates(item.value, eligibleIds).length > 0
+    ))
+    if (legalWeights.length === 0) return []
+    const customerPick = random.weightedPick(legalWeights)
+    const customerType = customerPick && customerPick.ok ? customerPick.value : legalWeights[0].value
+    const customerEligibleIds = getCustomerProductCandidates(customerType, eligibleIds)
+    if (customerEligibleIds.length === 0) return []
 
     const orderSize = pickOrderSize(day, random)
     const items = []
@@ -86,8 +101,8 @@ export function createBaseCustomerPlan(context) {
     for (let i = 0; i < orderSize; i++) {
       let productId
       if (i === 0) {
-        productId = pickDemandProduct(eligibleIds, customerType, demandCtx, random)
-        if (!productId) productId = random.pick(eligibleIds) || eligibleIds[0]
+        productId = pickDemandProduct(customerEligibleIds, customerType, demandCtx, random)
+        if (!productId) productId = random.pick(customerEligibleIds) || customerEligibleIds[0]
         anchorProductId = productId
         anchorCategory = products[productId] ? products[productId].category : null
       } else {
@@ -95,15 +110,15 @@ export function createBaseCustomerPlan(context) {
         if (strategy === 'REPEAT_ANCHOR' && anchorProductId) {
           productId = anchorProductId
         } else if (strategy === 'SAME_CATEGORY' && anchorCategory) {
-          const sameCat = eligibleIds.filter((pid) => products[pid] && products[pid].category === anchorCategory && pid !== anchorProductId)
-          productId = sameCat.length > 0 ? random.pick(sameCat) : (anchorProductId || eligibleIds[0])
+          const sameCat = customerEligibleIds.filter((pid) => products[pid] && products[pid].category === anchorCategory && pid !== anchorProductId)
+          productId = sameCat.length > 0 ? random.pick(sameCat) : (anchorProductId || customerEligibleIds[0])
         } else {
-          productId = pickDemandProduct(eligibleIds, customerType, demandCtx, random)
-          if (!productId) productId = eligibleIds[0]
+          productId = pickDemandProduct(customerEligibleIds, customerType, demandCtx, random)
+          if (!productId) productId = customerEligibleIds[0]
         }
       }
       if (!productId && anchorProductId) productId = anchorProductId
-      if (!productId && eligibleIds.length > 0) productId = eligibleIds[0]
+      if (!productId && customerEligibleIds.length > 0) productId = customerEligibleIds[0]
       if (productId) {
         const existing = items.find((it) => it.productId === productId)
         if (existing) { existing.quantity += 1 }
@@ -116,14 +131,14 @@ export function createBaseCustomerPlan(context) {
         else { items.push({ productId, quantity: 1 }) }
       }
     }
-    if (items.length === 0 && eligibleIds.length > 0) {
-      items.push({ productId: eligibleIds[0], quantity: 1 })
+    if (items.length === 0 && customerEligibleIds.length > 0) {
+      items.push({ productId: customerEligibleIds[0], quantity: 1 })
     }
 
     plan.push({
       index,
       customerType,
-      productId: items[0] ? items[0].productId : (eligibleIds[0] || 'candy'),
+      productId: items[0] ? items[0].productId : customerEligibleIds[0],
       items,
       isEmergency: false,
       isMysterious: false,
