@@ -10,7 +10,7 @@ import {
   startBusiness
 } from './gameFlow.js'
 import { resolveOrder } from './orderResolver.js'
-import { createYesterdayPlan, validateStockPlan } from './economy.js'
+import { createYesterdayPlan, getMaxShelfProducts, validateStockPlan } from './economy.js'
 import { editionConfig as defaultEditionConfig } from '../config/edition.js'
 import { balanceConfig } from '../config/balance.js'
 import { purchaseUpgrade } from './upgradeEngine.js'
@@ -290,6 +290,10 @@ export function createGameController(options) {
       return getUnlockedProductIds(editionConfig, state.upgrades, state.shopLevel)
     },
 
+    getMaxShelfProducts() {
+      return getMaxShelfProducts(state.upgrades)
+    },
+
     getProductAvailability(productId) {
       return getProductAvailability(editionConfig, state.upgrades, productId, state.shopLevel)
     },
@@ -479,7 +483,7 @@ export function createGameController(options) {
       return { ok: true, state: deepClone(state) }
     },
 
-    resolveCurrentOrder(orderIndex, selectedProductId, elapsedSeconds, timedOut = false) {
+    resolveCurrentOrder(orderIndex, selectedProductId, elapsedSeconds, timedOut = false, failureCause = null) {
       const writable = ensureWritableSession()
       if (!writable.ok) return writable
       if (state.phase !== 'BUSINESS' || !state.currentDay) {
@@ -490,6 +494,7 @@ export function createGameController(options) {
       const outcome = resolveOrder({
         selectedProductId,
         timedOut,
+        failureCause,
         order,
         inventory: state.inventory,
         shelfProductIds: state.currentDay ? state.currentDay.shelfProductIds : [],

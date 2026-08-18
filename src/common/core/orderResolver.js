@@ -23,6 +23,12 @@ export function resolveOrder(input) {
   const context = input && input.context ? input.context : {}
   const shelfProductIds = input && Array.isArray(input.shelfProductIds) ? input.shelfProductIds : []
 
+  if (input && input.failureCause === 'PRODUCT_NOT_ON_SHELF') {
+    return createFailure('PRODUCT_NOT_ON_SHELF', -1, '没上架')
+  }
+  if (input && input.failureCause === 'OUT_OF_STOCK') {
+    return createFailure('OUT_OF_STOCK', -2, '缺货')
+  }
   if (input && input.timedOut === true) {
     return createFailure('TIMEOUT', -2, '超时')
   }

@@ -262,7 +262,7 @@ export default {
         const p = products[it.productId]
         return p ? p.name : it.productId
       }).join('、')
-      this.dismissCustomer('未上架：' + names)
+      this.dismissCustomer('未上架：' + names, 'PRODUCT_NOT_ON_SHELF')
       return
     }
     const outOfStock = items.filter((it) => (Number(state.inventory[it.productId]) || 0) < (it.quantity || 1))
@@ -272,7 +272,7 @@ export default {
         const stock = Number(state.inventory[it.productId]) || 0
         return (p ? p.name : it.productId) + '需' + (it.quantity || 1) + '存' + stock
       }).join(' ')
-      this.dismissCustomer('缺货：' + names)
+      this.dismissCustomer('缺货：' + names, 'OUT_OF_STOCK')
       return
     }
 
@@ -311,7 +311,7 @@ export default {
     this.resolveCurrent(pid, false)
   },
 
-  async dismissCustomer(reason) {
+  async dismissCustomer(reason, failureCause) {
     if (this.dismissing) return
     this.dismissing = true
     this.timer.clearCustomer()
@@ -322,7 +322,8 @@ export default {
     this.orderText = reason
     this.feedback = reason
     this.waitSeconds = 0
-    await this.$app.$def.game.resolveCurrentOrder(this.planIndex, null, 0, true)
+    const cause = failureCause || 'TIMEOUT'
+    await this.$app.$def.game.resolveCurrentOrder(this.planIndex, null, 0, cause === 'TIMEOUT', cause)
     this.currentOrder = null
     this.refreshState()
     this.dismissing = false
@@ -351,7 +352,7 @@ export default {
     const remaining = this.$app.$def.game.getCurrentOrderRemaining()
     if (!remaining || remaining.length === 0) {
       if (timedOut) {
-        this.dismissCustomer('超时')
+        this.dismissCustomer('超时', 'TIMEOUT')
         return
       }
       this.feedback = '订单异常'
@@ -359,7 +360,7 @@ export default {
     }
 
     if (timedOut) {
-      this.dismissCustomer('超时')
+      this.dismissCustomer('超时', 'TIMEOUT')
       return
     }
 
