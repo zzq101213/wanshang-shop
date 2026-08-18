@@ -74,6 +74,7 @@ export function createBaseCustomerPlan(context) {
   const random = context.random
   const plan = []
   const demandCtx = { ...context, dailyFocusMultiplier: getDailyFocusMultipliers(context.day || 1, eligibleIds, context.eventId, context.seed) }
+  let previousType = null
 
   for (let index = 0; index < count; index += 1) {
     const day = context.day || 1
@@ -89,8 +90,12 @@ export function createBaseCustomerPlan(context) {
       getCustomerProductCandidates(item.value, eligibleIds).length > 0
     ))
     if (legalWeights.length === 0) return []
-    const customerPick = random.weightedPick(legalWeights)
+    const antiRepeatWeights = legalWeights.map((item) => (
+      item.value === previousType ? { value: item.value, weight: item.weight * 0.5 } : item
+    ))
+    const customerPick = random.weightedPick(antiRepeatWeights)
     const customerType = customerPick && customerPick.ok ? customerPick.value : legalWeights[0].value
+    previousType = customerType
     const customerEligibleIds = getCustomerProductCandidates(customerType, eligibleIds)
     if (customerEligibleIds.length === 0) return []
 
