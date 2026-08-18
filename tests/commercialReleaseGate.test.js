@@ -84,6 +84,7 @@ test('frozen core audit matches the M3 business baseline', () => {
       { path: 'src/common/core/orderResolver.js', status: 'PASS' },
       { path: 'src/common/core/upgradeEngine.js', status: 'PASS' },
       { path: 'src/common/services/saveService.js', status: 'PASS' },
+      { path: 'src/common/validation/saveValidator.js', status: 'PASS' },
       { path: 'src/common/validation/stateValidator.js', status: 'PASS' },
       { path: 'src/pages/briefing/index.ux', status: 'PASS' },
       { path: 'src/pages/business/index.ux', status: 'PASS' },

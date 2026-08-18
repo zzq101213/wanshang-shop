@@ -40,7 +40,11 @@ test('shelf slot upgrades require shop level and coins', () => {
   assert.equal(ok5.state.upgrades.shelfSlot5, true)
   assert.equal(getMaxShelfProducts(ok5.state.upgrades), 5)
 
-  const lowLevel6 = purchaseUpgrade({ ...state, coins: 999, shopLevel: 4 }, 'shelfSlot6', fullEditionConfig)
+  const noPrereq6 = purchaseUpgrade({ ...state, coins: 999, shopLevel: 5 }, 'shelfSlot6', fullEditionConfig)
+  assert.equal(noPrereq6.ok, false)
+  assert.equal(noPrereq6.code, 'UPGRADE_PREREQUISITE_MISSING', 'shelfSlot6 requires shelfSlot5 first')
+
+  const lowLevel6 = purchaseUpgrade({ ...ok5.state, coins: 999, shopLevel: 4 }, 'shelfSlot6', fullEditionConfig)
   assert.equal(lowLevel6.ok, false)
   assert.equal(lowLevel6.code, 'UPGRADE_LEVEL_REQUIRED')
 

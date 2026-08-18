@@ -143,7 +143,8 @@ export default {
     this.shelfSlot6Label = this.isTrial
       ? '货架六格 🔒'
       : state.upgrades.shelfSlot6 ? '货架六格 已购'
-        : (state.shopLevel >= 5 ? '货架六格 180' : '货架六格 Lv5')
+        : (!state.upgrades.shelfSlot5 ? '需先购五格'
+          : (state.shopLevel >= 5 ? '货架六格 180' : '货架六格 Lv5'))
     this.capacity2Label = this.isTrial
       ? '库存扩建II 🔒'
       : state.upgrades.capacityII ? '库存扩建II 已购'

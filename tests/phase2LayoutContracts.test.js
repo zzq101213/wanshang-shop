@@ -51,7 +51,7 @@ test('business centers a fixed customer card and defines non-overlapping product
   assert.match(sources.business, /\.customer-card\s*\{[\s\S]*?width:\s*300px;/)
   assert.match(sources.business, /\.customer-image\s*\{[\s\S]*?width:\s*9[0-9]px;[\s\S]*?height:\s*9[0-9]px;/)
   assert.match(sources.business, /\.product-row\s*\{[\s\S]*?width:\s*304px;/)
-  assert.match(sources.business, /\.product-button\s*\{[\s\S]*?width:\s*14[0-9]px;[\s\S]*?height:\s*5[0-9]px;/)
+  assert.match(sources.business, /\.product-button\s*\{[\s\S]*?width:\s*14[0-9]px;[\s\S]*?height:\s*(?:48|5[0-9])px;/)
   assert.match(sources.business, /\{\{servedCustomers\}\}/)
   assert.match(sources.business, /class="pause-panel"[^>]*if="\{\{isPaused\}\}"/)
   assert.match(sources.business, /\.pause-panel\s*\{[^}]*position:\s*absolute;[^}]*top:\s*0px;/)

@@ -33,6 +33,10 @@
         <input class="product-button" type="button" value="{{shelfLabel2}}" onclick="sellShelf(2)" if="{{showShelf2}}" />
         <input class="product-button" type="button" value="{{shelfLabel3}}" onclick="sellShelf(3)" if="{{showShelf3}}" />
       </div>
+      <div class="product-row">
+        <input class="product-button" type="button" value="{{shelfLabel4}}" onclick="sellShelf(4)" if="{{showShelf4}}" />
+        <input class="product-button" type="button" value="{{shelfLabel5}}" onclick="sellShelf(5)" if="{{showShelf5}}" />
+      </div>
       <text class="feedback-text">{{feedback}}</text>
     </div>
     <div class="pause-panel" if="{{isPaused}}">
@@ -80,10 +84,14 @@ export default {
     showShelf1: false,
     showShelf2: false,
     showShelf3: false,
+    showShelf4: false,
+    showShelf5: false,
     shelfLabel0: '',
     shelfLabel1: '',
     shelfLabel2: '',
     shelfLabel3: '',
+    shelfLabel4: '',
+    shelfLabel5: '',
     customerImage: '/common/assets/customers/student.png',
     customerName: '准备开门',
     orderText: '第一位顾客马上到',
@@ -424,7 +432,9 @@ export default {
     this.showShelf1 = shelf.length > 1
     this.showShelf2 = shelf.length > 2
     this.showShelf3 = shelf.length > 3
-    for (let i = 0; i < 4; i++) {
+    this.showShelf4 = shelf.length > 4
+    this.showShelf5 = shelf.length > 5
+    for (let i = 0; i < 6; i++) {
       const pid = shelf[i]
       if (pid && products[pid]) {
         const label = products[pid].name + ' x' + (state.inventory[pid] || 0)
@@ -432,6 +442,8 @@ export default {
         if (i === 1) this.shelfLabel1 = label
         if (i === 2) this.shelfLabel2 = label
         if (i === 3) this.shelfLabel3 = label
+        if (i === 4) this.shelfLabel4 = label
+        if (i === 5) this.shelfLabel5 = label
       }
     }
     const day = state.currentDay
@@ -644,7 +656,7 @@ export default {
 
 .customer-card {
   width: 300px;
-  height: 200px;
+  height: 190px;
   margin-top: 4px;
   padding-top: 4px;
   border-width: 2px;
@@ -701,8 +713,8 @@ export default {
 
 .product-row {
   width: 304px;
-  height: 52px;
-  margin-top: 4px;
+  height: 48px;
+  margin-top: 3px;
   flex-direction: row;
   justify-content: center;
   align-items: center;
@@ -710,7 +722,7 @@ export default {
 
 .product-button {
   width: 148px;
-  height: 52px;
+  height: 48px;
   margin-left: 2px;
   margin-right: 2px;
   border-radius: 16px;

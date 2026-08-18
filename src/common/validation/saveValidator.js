@@ -120,6 +120,20 @@ export function validateAndMigrateSave(savedValue, editionConfig = defaultEditio
   ) {
     return { ok: false, code: ERROR_CODES.INVALID_SAVE_DATA, message: '营业快照顾客计划无效' }
   }
+  // V1.1 shelfSlot6 prerequisite compatibility: a save that owns shelfSlot6
+  // without shelfSlot5 (pre-prerequisite-fix purchase) is normalized additively.
+  // The player already paid for the 6th slot; never degrade their capability.
+  if (value.upgrades.shelfSlot6 === true && value.upgrades.shelfSlot5 !== true) {
+    value.upgrades.shelfSlot5 = true
+  }
+  if (
+    value.businessSnapshot &&
+    value.businessSnapshot.upgrades &&
+    value.businessSnapshot.upgrades.shelfSlot6 === true &&
+    value.businessSnapshot.upgrades.shelfSlot5 !== true
+  ) {
+    value.businessSnapshot.upgrades.shelfSlot5 = true
+  }
   if (!value.currentDay && !['HOME', 'ENDING', 'BOOT'].includes(value.phase)) {
     value.phase = 'HOME'
     value.currentDay = null

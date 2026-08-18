@@ -54,6 +54,7 @@ export const upgrades = Object.freeze({
     fullRefund: 90,
     description: '可上架商品+1',
     shelfSlotsBonus: 1,
+    requiredUpgrade: 'shelfSlot5',
     minShopLevel: 5,
     fullOnly: true
   }),

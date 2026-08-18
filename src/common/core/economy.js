@@ -7,12 +7,11 @@ import { balanceConfig } from '../config/balance.js'
 
 export function getMaxShelfProducts(ownedUpgrades) {
   let slots = Number(balanceConfig.maxShelfProducts) || 4
-  for (const upgradeId of Object.keys(upgradeConfig || {})) {
-    const bonus = upgradeConfig[upgradeId] && upgradeConfig[upgradeId].shelfSlotsBonus
-    if (ownedUpgrades && ownedUpgrades[upgradeId] === true && Number(bonus) > 0) {
-      slots += Number(bonus)
-    }
-  }
+  if (!ownedUpgrades) return slots
+  const hasSlot6 = ownedUpgrades.shelfSlot6 === true
+  const hasSlot5 = ownedUpgrades.shelfSlot5 === true || hasSlot6
+  if (hasSlot5) slots += 1
+  if (hasSlot6) slots += 1
   return slots
 }
 
