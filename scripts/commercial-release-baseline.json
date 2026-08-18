@@ -26,8 +26,8 @@
   "approvedCommercialCoreHotfixes": [
     {
       "path": "src/common/core/gameController.js",
-      "reason": "Release blocker: distinguish confirmed failure from indeterminate commit; V1.1: expose max shelf slots and propagate real customer failure causes",
-      "diffSha256": "7D5F5C01BE046E3E39B8F1AD3F45A4AC51E64A070BD50C77D3C909436AE60E82"
+      "reason": "Release blocker: distinguish confirmed failure from indeterminate commit; V1.1: expose max shelf slots, inventory capacity, and propagate real customer failure causes",
+      "diffSha256": "DB1C9CF924E6DD3301BC7470D66740CBE01BD41B831E2FED6CE30B75D2D4B2F1"
     },
     {
       "path": "src/common/services/saveService.js",
@@ -41,8 +41,8 @@
     },
     {
       "path": "src/common/config/upgrades.js",
-      "reason": "V1.1 gameplay polish: add shelfSlot5 and shelfSlot6 purchasable shelf-slot upgrades",
-      "diffSha256": "8302389530A260BA9D6E07B519BDC57EBAA6B20AA9762E1B5656490C0C943256"
+      "reason": "V1.1 gameplay polish: shelf slot upgrades; Phase 3: inventory capacity upgrades II/III (120/Lv4, 220/Lv5)",
+      "diffSha256": "1F6FB2C2C354846263F8F7BD558E18FFB55D29DC11A285ABAB9BF647FEC0B8B6"
     },
     {
       "path": "src/common/core/demandEngine.js",
@@ -51,13 +51,13 @@
     },
     {
       "path": "src/common/core/economy.js",
-      "reason": "V1.1 gameplay polish: derive max shelf product slots from owned slot upgrades (inventory capacity stays independent)",
-      "diffSha256": "00DD8E25D4E7FE7F54402DFACA42E98A52F3E458909B49A063C94B3042E3559E"
+      "reason": "V1.1 gameplay polish: derive max shelf product slots and inventory weight capacity from owned upgrades (12/18/24/28, safe degradation)",
+      "diffSha256": "D0C1236FA509FCFA98E8A28312E090269B404D6CAB8991C1DFC5363E895516AA"
     },
     {
       "path": "src/common/core/gameFlow.js",
-      "reason": "V1.1 gameplay polish: validate shelf selection against the dynamic slot limit derived from owned upgrades",
-      "diffSha256": "64716EEF176AE064D2E3E2163BB7A2B3D21CF7C60CB873057E171C14E7F4C13D"
+      "reason": "V1.1 gameplay polish: validate shelf selection against the dynamic slot limit and derive stock capacity from owned upgrades",
+      "diffSha256": "7ADE08E65C2D0354341CF18F52A95E2B8742B25977710138C74B9601B0148238"
     },
     {
       "path": "src/common/core/gameState.js",
@@ -71,13 +71,13 @@
     },
     {
       "path": "src/common/core/upgradeEngine.js",
-      "reason": "V1.1 gameplay polish: enforce configured minShopLevel when purchasing upgrades",
-      "diffSha256": "AE6B49BF673D1E3792B59A06F2228FCBA6CE95BDCA44ADB08B4B504FC5CE3C61"
+      "reason": "V1.1 gameplay polish: enforce configured minShopLevel and requiredUpgrade prerequisites when purchasing upgrades",
+      "diffSha256": "1B5243349250F51626351AECEEA1EBFDAEFEA98D6C74A05E5EB48332931155E0"
     },
     {
       "path": "src/common/validation/stateValidator.js",
-      "reason": "V1.1 gameplay polish: reject persisted shelf selections beyond the owned slot limit",
-      "diffSha256": "D44EB7487AD56D42756687C0E76544D2BB7DEEC103803A693D95C2D2A608B91F"
+      "reason": "V1.1 gameplay polish: reject persisted shelf selections beyond owned slots and inventory beyond derived capacity",
+      "diffSha256": "B00EDE7342F60937EE525A242E3F4C1364AB7856F0BA46E1A9D8D8D8CEA9CEFA"
     },
     {
       "path": "src/pages/briefing/index.ux",
@@ -91,8 +91,8 @@
     },
     {
       "path": "src/pages/stock/index.ux",
-      "reason": "V1.1 gameplay polish: dynamic shelf slot limit in the stocking UI",
-      "diffSha256": "FDD2DE5A551CC27FA9134DE1B5E15123870B40D7A1E90328F4F8E5D996700D6C"
+      "reason": "V1.1 gameplay polish: dynamic shelf slot limit and per-product capacity usage display",
+      "diffSha256": "832D23143D217BFEEE1403D3A7D2E9733806BFF76C634E7A5ACAD01F9A8E4CBC"
     }
   ],
   "approvedCustomerArtAssets": [

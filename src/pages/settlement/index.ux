@@ -27,6 +27,10 @@
           <input class="product-button" type="button" value="{{shelfSlot5Label}}" onclick="buyShelfSlot5" />
           <input class="product-button" type="button" value="{{shelfSlot6Label}}" onclick="buyShelfSlot6" />
         </div>
+        <div class="row">
+          <input class="product-button" type="button" value="{{capacity2Label}}" onclick="buyCapacity2" />
+          <input class="product-button" type="button" value="{{capacity3Label}}" onclick="buyCapacity3" />
+        </div>
       </div>
     </div>
     <input class="button" type="button" value="{{nextLabel}}" onclick="continueGame" />
@@ -67,6 +71,8 @@ export default {
     checkoutLabel: '快速收银 🔒',
     shelfSlot5Label: '货架五格 🔒',
     shelfSlot6Label: '货架六格 🔒',
+    capacity2Label: '库存扩建II 🔒',
+    capacity3Label: '库存扩建III 🔒',
     isTrial: true,
     expGained: 0,
     totalExp: 0,
@@ -138,6 +144,16 @@ export default {
       ? '货架六格 🔒'
       : state.upgrades.shelfSlot6 ? '货架六格 已购'
         : (state.shopLevel >= 5 ? '货架六格 180' : '货架六格 Lv5')
+    this.capacity2Label = this.isTrial
+      ? '库存扩建II 🔒'
+      : state.upgrades.capacityII ? '库存扩建II 已购'
+        : (!state.upgrades.extendedShelf ? '需扩充库存'
+          : (state.shopLevel >= 4 ? '库存扩建II 120' : '库存扩建II Lv4'))
+    this.capacity3Label = this.isTrial
+      ? '库存扩建III 🔒'
+      : state.upgrades.capacityIII ? '库存扩建III 已购'
+        : (!state.upgrades.capacityII ? '需先扩建II'
+          : (state.shopLevel >= 5 ? '库存扩建III 220' : '库存扩建III Lv5'))
     this.nextLabel = state.day >= state.maxDay
       ? this.isTrial ? '查看体验评价' : '查看经营结果'
       : '进入下一天'
@@ -181,6 +197,22 @@ export default {
       return
     }
     await this.buyUpgrade('shelfSlot6')
+  },
+
+  async buyCapacity2() {
+    if (this.isTrial) {
+      this.errorMessage = '正式版开放此升级'
+      return
+    }
+    await this.buyUpgrade('capacityII')
+  },
+
+  async buyCapacity3() {
+    if (this.isTrial) {
+      this.errorMessage = '正式版开放此升级'
+      return
+    }
+    await this.buyUpgrade('capacityIII')
   },
 
   async buyUpgrade(upgradeId) {

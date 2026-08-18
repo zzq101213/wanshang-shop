@@ -8,7 +8,7 @@
     <div class="list-area">
       <div class="product-row" if="{{products[0].visible}}">
         <text class="p-name">{{products[0].name}}</text>
-        <text class="p-stock">库存 {{products[0].stock}}</text>
+        <text class="p-stock">库存 {{products[0].stock}} · 占{{products[0].costLabel}}</text>
         <div class="p-actions">
           <input class="btn-minus" type="button" value="-" onclick="removeOne(0)" />
           <text class="p-plan">{{products[0].plan}}</text>
@@ -18,7 +18,7 @@
       </div>
       <div class="product-row" if="{{products[1].visible}}">
         <text class="p-name">{{products[1].name}}</text>
-        <text class="p-stock">库存 {{products[1].stock}}</text>
+        <text class="p-stock">库存 {{products[1].stock}} · 占{{products[1].costLabel}}</text>
         <div class="p-actions">
           <input class="btn-minus" type="button" value="-" onclick="removeOne(1)" />
           <text class="p-plan">{{products[1].plan}}</text>
@@ -28,7 +28,7 @@
       </div>
       <div class="product-row" if="{{products[2].visible}}">
         <text class="p-name">{{products[2].name}}</text>
-        <text class="p-stock">库存 {{products[2].stock}}</text>
+        <text class="p-stock">库存 {{products[2].stock}} · 占{{products[2].costLabel}}</text>
         <div class="p-actions">
           <input class="btn-minus" type="button" value="-" onclick="removeOne(2)" />
           <text class="p-plan">{{products[2].plan}}</text>
@@ -38,7 +38,7 @@
       </div>
       <div class="product-row" if="{{products[3].visible}}">
         <text class="p-name">{{products[3].name}}</text>
-        <text class="p-stock">库存 {{products[3].stock}}</text>
+        <text class="p-stock">库存 {{products[3].stock}} · 占{{products[3].costLabel}}</text>
         <div class="p-actions">
           <input class="btn-minus" type="button" value="-" onclick="removeOne(3)" />
           <text class="p-plan">{{products[3].plan}}</text>
@@ -48,7 +48,7 @@
       </div>
       <div class="product-row" if="{{products[4].visible}}">
         <text class="p-name">{{products[4].name}}</text>
-        <text class="p-stock">库存 {{products[4].stock}}</text>
+        <text class="p-stock">库存 {{products[4].stock}} · 占{{products[4].costLabel}}</text>
         <div class="p-actions">
           <input class="btn-minus" type="button" value="-" onclick="removeOne(4)" />
           <text class="p-plan">{{products[4].plan}}</text>
@@ -58,7 +58,7 @@
       </div>
       <div class="product-row" if="{{products[5].visible}}">
         <text class="p-name">{{products[5].name}}</text>
-        <text class="p-stock">库存 {{products[5].stock}}</text>
+        <text class="p-stock">库存 {{products[5].stock}} · 占{{products[5].costLabel}}</text>
         <div class="p-actions">
           <input class="btn-minus" type="button" value="-" onclick="removeOne(5)" />
           <text class="p-plan">{{products[5].plan}}</text>
@@ -68,7 +68,7 @@
       </div>
       <div class="product-row" if="{{products[6].visible}}">
         <text class="p-name">{{products[6].name}}</text>
-        <text class="p-stock">库存 {{products[6].stock}}</text>
+        <text class="p-stock">库存 {{products[6].stock}} · 占{{products[6].costLabel}}</text>
         <div class="p-actions">
           <input class="btn-minus" type="button" value="-" onclick="removeOne(6)" />
           <text class="p-plan">{{products[6].plan}}</text>
@@ -78,7 +78,7 @@
       </div>
       <div class="product-row" if="{{products[7].visible}}">
         <text class="p-name">{{products[7].name}}</text>
-        <text class="p-stock">库存 {{products[7].stock}}</text>
+        <text class="p-stock">库存 {{products[7].stock}} · 占{{products[7].costLabel}}</text>
         <div class="p-actions">
           <input class="btn-minus" type="button" value="-" onclick="removeOne(7)" />
           <text class="p-plan">{{products[7].plan}}</text>
@@ -88,7 +88,7 @@
       </div>
       <div class="product-row" if="{{products[8].visible}}">
         <text class="p-name">{{products[8].name}}</text>
-        <text class="p-stock">库存 {{products[8].stock}}</text>
+        <text class="p-stock">库存 {{products[8].stock}} · 占{{products[8].costLabel}}</text>
         <div class="p-actions">
           <input class="btn-minus" type="button" value="-" onclick="removeOne(8)" />
           <text class="p-plan">{{products[8].plan}}</text>
@@ -98,7 +98,7 @@
       </div>
       <div class="product-row" if="{{products[9].visible}}">
         <text class="p-name">{{products[9].name}}</text>
-        <text class="p-stock">库存 {{products[9].stock}}</text>
+        <text class="p-stock">库存 {{products[9].stock}} · 占{{products[9].costLabel}}</text>
         <div class="p-actions">
           <input class="btn-minus" type="button" value="-" onclick="removeOne(9)" />
           <text class="p-plan">{{products[9].plan}}</text>
@@ -108,7 +108,7 @@
       </div>
       <div class="product-row" if="{{products[10].visible}}">
         <text class="p-name">{{products[10].name}}</text>
-        <text class="p-stock">库存 {{products[10].stock}}</text>
+        <text class="p-stock">库存 {{products[10].stock}} · 占{{products[10].costLabel}}</text>
         <div class="p-actions">
           <input class="btn-minus" type="button" value="-" onclick="removeOne(10)" />
           <text class="p-plan">{{products[10].plan}}</text>
@@ -118,7 +118,7 @@
       </div>
       <div class="product-row" if="{{products[11].visible}}">
         <text class="p-name">{{products[11].name}}</text>
-        <text class="p-stock">库存 {{products[11].stock}}</text>
+        <text class="p-stock">库存 {{products[11].stock}} · 占{{products[11].costLabel}}</text>
         <div class="p-actions">
           <input class="btn-minus" type="button" value="-" onclick="removeOne(11)" />
           <text class="p-plan">{{products[11].plan}}</text>
@@ -128,7 +128,7 @@
       </div>
       <div class="product-row" if="{{products[12].visible}}">
         <text class="p-name">{{products[12].name}}</text>
-        <text class="p-stock">库存 {{products[12].stock}}</text>
+        <text class="p-stock">库存 {{products[12].stock}} · 占{{products[12].costLabel}}</text>
         <div class="p-actions">
           <input class="btn-minus" type="button" value="-" onclick="removeOne(12)" />
           <text class="p-plan">{{products[12].plan}}</text>
@@ -138,7 +138,7 @@
       </div>
       <div class="product-row" if="{{products[13].visible}}">
         <text class="p-name">{{products[13].name}}</text>
-        <text class="p-stock">库存 {{products[13].stock}}</text>
+        <text class="p-stock">库存 {{products[13].stock}} · 占{{products[13].costLabel}}</text>
         <div class="p-actions">
           <input class="btn-minus" type="button" value="-" onclick="removeOne(13)" />
           <text class="p-plan">{{products[13].plan}}</text>
@@ -148,7 +148,7 @@
       </div>
       <div class="product-row" if="{{products[14].visible}}">
         <text class="p-name">{{products[14].name}}</text>
-        <text class="p-stock">库存 {{products[14].stock}}</text>
+        <text class="p-stock">库存 {{products[14].stock}} · 占{{products[14].costLabel}}</text>
         <div class="p-actions">
           <input class="btn-minus" type="button" value="-" onclick="removeOne(14)" />
           <text class="p-plan">{{products[14].plan}}</text>
@@ -158,7 +158,7 @@
       </div>
       <div class="product-row" if="{{products[15].visible}}">
         <text class="p-name">{{products[15].name}}</text>
-        <text class="p-stock">库存 {{products[15].stock}}</text>
+        <text class="p-stock">库存 {{products[15].stock}} · 占{{products[15].costLabel}}</text>
         <div class="p-actions">
           <input class="btn-minus" type="button" value="-" onclick="removeOne(15)" />
           <text class="p-plan">{{products[15].plan}}</text>
@@ -181,8 +181,7 @@ import router from '@system.router'
 import { ROUTES } from '../../constants/routes.js'
 import { products } from '../../common/config/products.js'
 import { isProductUnlocked } from '../../common/core/editionEngine.js'
-import { calcInventoryWeight } from '../../common/core/economy.js'
-import { balanceConfig } from '../../common/config/balance.js'
+import { calcInventoryWeight, deriveInventoryCapacity } from '../../common/core/economy.js'
 // COMMERCIAL_BOUNDARY_GUARD_START
 import {
   GAMEPLAY_ENTRY,
@@ -229,9 +228,7 @@ export default {
     this.day = state.day
     this.coins = state.coins
     this.maxShelf = game.getMaxShelfProducts()
-    this.capacity = state.upgrades.extendedShelf
-      ? (balanceConfig.initialShelfWeight + balanceConfig.extendedShelfWeightBonus)
-      : balanceConfig.initialShelfWeight
+    this.capacity = deriveInventoryCapacity(state.upgrades)
 
     const currentWeight = calcInventoryWeight(state.inventory)
     const rawShelf = state.currentDay ? state.currentDay.shelfProductIds : []
@@ -248,6 +245,7 @@ export default {
         id: pid,
         name: product.name,
         stock: state.inventory[pid] || 0,
+        costLabel: (product.capacityCost || 1) + '格',
         plan: plan,
         price: product.buyPrice,
         capacityCost: product.capacityCost || 1,
@@ -435,7 +433,7 @@ export default {
 }
 
 .p-stock {
-  width: 48px;
+  width: 84px;
   height: 54px;
   color: #6b5b4d;
   font-size: 13px;

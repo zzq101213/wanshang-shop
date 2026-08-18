@@ -1,7 +1,7 @@
 import { editionConfig as defaultEditionConfig } from '../config/edition.js'
 import { products } from '../config/products.js'
 import { balanceConfig } from '../config/balance.js'
-import { applyStockPlan, getMaxShelfProducts } from './economy.js'
+import { applyStockPlan, deriveInventoryCapacity, getMaxShelfProducts } from './economy.js'
 import { advancePhase } from './phaseManager.js'
 import { clamp } from '../utils/clamp.js'
 import { deepClone } from '../utils/deepClone.js'
@@ -102,9 +102,7 @@ export function startBusiness(gameState, purchasePlan, editionConfig = defaultEd
     }
   }
 
-  const shelfCapacity = (state.upgrades.extendedShelf
-    ? balanceConfig.initialShelfWeight + balanceConfig.extendedShelfWeightBonus
-    : balanceConfig.initialShelfWeight)
+  const shelfCapacity = deriveInventoryCapacity(state.upgrades)
   const stockResult = applyStockPlan({
     coins: state.coins,
     inventory: state.inventory,

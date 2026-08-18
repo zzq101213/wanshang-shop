@@ -1,5 +1,5 @@
 import { sumInventory } from '../utils/numberUtils.js'
-import { getMaxShelfProducts } from '../core/economy.js'
+import { deriveInventoryCapacity, getMaxShelfProducts } from '../core/economy.js'
 
 const PHASES_REQUIRING_DAY = Object.freeze([
   'DAILY_BRIEFING',
@@ -26,7 +26,7 @@ export function validateGameState(state) {
       errors.push({ path: `inventory.${productId}`, message: '库存必须为非负整数' })
     }
   }
-  const capacity = state.upgrades && state.upgrades.extendedShelf ? 18 : 12
+  const capacity = deriveInventoryCapacity(state.upgrades)
   if (sumInventory(inventory) > capacity) {
     errors.push({ path: 'inventory', message: '库存超过货架容量' })
   }

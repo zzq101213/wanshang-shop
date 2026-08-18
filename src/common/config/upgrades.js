@@ -56,5 +56,27 @@ export const upgrades = Object.freeze({
     shelfSlotsBonus: 1,
     minShopLevel: 5,
     fullOnly: true
+  }),
+  capacityII: Object.freeze({
+    id: 'capacityII',
+    name: '库存扩建II',
+    price: 120,
+    fullRefund: 60,
+    description: '库存容量18→24',
+    inventoryWeightBonus: 6,
+    requiredUpgrade: 'extendedShelf',
+    minShopLevel: 4,
+    fullOnly: true
+  }),
+  capacityIII: Object.freeze({
+    id: 'capacityIII',
+    name: '库存扩建III',
+    price: 220,
+    fullRefund: 110,
+    description: '库存容量24→28',
+    inventoryWeightBonus: 4,
+    requiredUpgrade: 'capacityII',
+    minShopLevel: 5,
+    fullOnly: true
   })
 })

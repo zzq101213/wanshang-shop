@@ -15,6 +15,9 @@ export function purchaseUpgrade(gameState, upgradeId, editionConfig) {
   if (gameState.upgrades[upgradeId]) {
     return { ok: false, code: 'UPGRADE_ALREADY_OWNED', message: '已经购买' }
   }
+  if (upgrade.requiredUpgrade && gameState.upgrades[upgrade.requiredUpgrade] !== true) {
+    return { ok: false, code: 'UPGRADE_PREREQUISITE_MISSING', message: '需先购买前置升级' }
+  }
   if (Number.isFinite(upgrade.minShopLevel) && (gameState.shopLevel || 0) < upgrade.minShopLevel) {
     return { ok: false, code: 'UPGRADE_LEVEL_REQUIRED', message: '商店等级不足' }
   }

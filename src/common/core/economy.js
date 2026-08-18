@@ -16,6 +16,25 @@ export function getMaxShelfProducts(ownedUpgrades) {
   return slots
 }
 
+export function deriveInventoryCapacity(ownedUpgrades) {
+  let capacity = Number(balanceConfig.initialShelfWeight) || 12
+  if (ownedUpgrades && ownedUpgrades.extendedShelf === true) {
+    capacity += Number(balanceConfig.extendedShelfWeightBonus) || 0
+  }
+  if (ownedUpgrades && ownedUpgrades.capacityII === true && ownedUpgrades.extendedShelf === true) {
+    const bonus = upgradeConfig.capacityII && upgradeConfig.capacityII.inventoryWeightBonus
+    capacity += Number(bonus) || 0
+  }
+  if (
+    ownedUpgrades && ownedUpgrades.capacityIII === true &&
+    ownedUpgrades.capacityII === true && ownedUpgrades.extendedShelf === true
+  ) {
+    const bonus = upgradeConfig.capacityIII && upgradeConfig.capacityIII.inventoryWeightBonus
+    capacity += Number(bonus) || 0
+  }
+  return capacity
+}
+
 export function calcInventoryWeight(inventory) {
   let weight = 0
   for (const productId of Object.keys(inventory || {})) {

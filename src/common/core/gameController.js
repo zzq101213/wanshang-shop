@@ -10,7 +10,7 @@ import {
   startBusiness
 } from './gameFlow.js'
 import { resolveOrder } from './orderResolver.js'
-import { createYesterdayPlan, getMaxShelfProducts, validateStockPlan } from './economy.js'
+import { createYesterdayPlan, deriveInventoryCapacity, getMaxShelfProducts, validateStockPlan } from './economy.js'
 import { editionConfig as defaultEditionConfig } from '../config/edition.js'
 import { balanceConfig } from '../config/balance.js'
 import { purchaseUpgrade } from './upgradeEngine.js'
@@ -294,6 +294,10 @@ export function createGameController(options) {
       return getMaxShelfProducts(state.upgrades)
     },
 
+    getInventoryCapacity() {
+      return deriveInventoryCapacity(state.upgrades)
+    },
+
     getProductAvailability(productId) {
       return getProductAvailability(editionConfig, state.upgrades, productId, state.shopLevel)
     },
@@ -379,9 +383,7 @@ export function createGameController(options) {
     },
 
     previewStockPlan(purchasePlan) {
-      const shelfCapacity = state.upgrades.extendedShelf
-        ? balanceConfig.extendedShelfCapacity
-        : balanceConfig.initialShelfCapacity
+      const shelfCapacity = deriveInventoryCapacity(state.upgrades)
       return validateStockPlan({
         coins: state.coins,
         inventory: state.inventory,
@@ -393,9 +395,7 @@ export function createGameController(options) {
     },
 
     getYesterdayPlan() {
-      const shelfCapacity = state.upgrades.extendedShelf
-        ? balanceConfig.extendedShelfCapacity
-        : balanceConfig.initialShelfCapacity
+      const shelfCapacity = deriveInventoryCapacity(state.upgrades)
       return createYesterdayPlan({
         previousTargetInventory: state.previousTargetInventory,
         inventory: state.inventory,
