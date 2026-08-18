@@ -132,7 +132,7 @@ test('A4: recovery does not change coins or inventory', () => {
 test('A5: Day7 recovery refreshes stale briefing without changing saved business data', () => {
   const save = createDay7Save()
   const before = structuredClone(save)
-  const expectedHint = '主食 比较走俏 · 面包\n饮水 需求偏热 · 矿泉水'
+  const expectedHint = '主食 比较走俏 · 面包\n饮水 需求偏热 · 矿泉水\n文具 需求偏热 · 文具'
 
   const result = validateAndMigrateSave(save, fullEditionConfig)
 

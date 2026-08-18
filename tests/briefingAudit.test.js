@@ -13,11 +13,11 @@ test('briefing audit: canonical summary comes from the final customer plan', () 
 
   assert.equal(
     getBriefingHint(plan),
-    '主食 比较走俏 · 面包\n饮水 需求偏热 · 矿泉水'
+    '主食 比较走俏 · 面包\n饮水 需求偏热 · 矿泉水\n文具 需求偏热 · 文具'
   )
 })
 
-test('briefing audit: no 病句, no undefined, max 2 lines', () => {
+test('briefing audit: no 病句, no undefined, max 3 lines', () => {
   const allPids = Object.keys(products)
   // Generate various plans and check hints
   for (let i = 0; i < 100; i++) {
@@ -32,7 +32,7 @@ test('briefing audit: no 病句, no undefined, max 2 lines', () => {
     assert.ok(!hint.includes('undefined'), `hint contains undefined: "${hint}"`)
     assert.ok(!hint.includes('吃') && !hint.includes('喝'), `hint has verb mismatch: "${hint}"`)
     const lines = hint.split('\n')
-    assert.ok(lines.length <= 2, `max 2 lines, got ${lines.length}: "${hint}"`)
+    assert.ok(lines.length <= 3, `max 3 lines, got ${lines.length}: "${hint}"`)
   }
   assert.ok(true)
 })

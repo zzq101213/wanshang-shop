@@ -42,7 +42,7 @@ test('DAY-TO-DAY BRIEFING REFRESH: Day B never reuses Day A hint or representati
   assert.equal(dayB.ok, true)
   assert.deepEqual(dayB.value.currentDay.customerPlan, dayBPlan)
   assert.equal(dayB.value.currentDay.dailyFocusHint, getBriefingHint(dayBPlan))
-  assert.equal(dayB.value.currentDay.dailyFocusHint, '主食 需求偏热 · 面包\n文具 需求偏热 · 文具')
+  assert.equal(dayB.value.currentDay.dailyFocusHint, '主食 需求偏热 · 面包\n文具 需求偏热 · 文具\n汽水 需求偏热 · 可乐')
   assert.notEqual(dayB.value.currentDay.dailyFocusHint, dayAHint)
   assert.doesNotMatch(dayB.value.currentDay.dailyFocusHint, /矿泉水|糖果/)
 })

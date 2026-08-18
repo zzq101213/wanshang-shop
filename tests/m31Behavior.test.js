@@ -246,14 +246,14 @@ test('briefing strong hint requires minimum demand share', () => {
   assert.ok(hint4.includes('走俏'), `4/7 candy should trigger strong hint: "${hint4}"`)
 })
 
-test('briefing max 2 lines', () => {
+test('briefing max 3 lines', () => {
   const plan = []
   for (const pid of ['candy', 'water', 'spicyStrip', 'cola', 'soda', 'bread']) {
     for (let i = 0; i < 2; i++) plan.push({ customerType: 'student', items: [{ productId: pid, quantity: 1 }] })
   }
   const hint = getBriefingHint(plan)
   const lines = hint.split('\n')
-  assert.ok(lines.length <= 2, 'briefing must be max 2 lines')
+  assert.ok(lines.length <= 3, 'briefing must be max 3 lines')
 })
 
 test('briefing representative product is most-demanded in category', () => {

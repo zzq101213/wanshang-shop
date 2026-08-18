@@ -271,9 +271,10 @@ const CAT_GROUP = {
   stationery: '文具', special: '特色'
 }
 
-export function getBriefingHint(customerPlan) {
+export function getBriefingHint(customerPlan, maxLines = 3) {
   if (!Array.isArray(customerPlan) || customerPlan.length === 0) return ''
   const totalCust = customerPlan.length
+  const lineLimit = Math.max(1, Math.min(3, Math.floor(Number(maxLines) || 3)))
 
   // Per-customer (deduped) product count
   const prodCustCount = {}
@@ -307,11 +308,11 @@ export function getBriefingHint(customerPlan) {
     if (bestPid) catBestProd[cat] = { pid: bestPid, count: bestCount }
   }
 
-  // Sort by share, pick top 2
+  // Sort by share, pick top N
   const sorted = Object.entries(catCustCount).sort((a, b) => b[1] - a[1])
   const lines = []
   for (const [cat, count] of sorted) {
-    if (lines.length >= 2) break
+    if (lines.length >= lineLimit) break
     const share = count / totalCust
     const catLabel = CAT_GROUP[cat] || cat
     const prod = catBestProd[cat]
@@ -329,4 +330,36 @@ export function getBriefingHint(customerPlan) {
     }
   }
   return lines.join('\n')
+}
+
+const HINTABLE_CUSTOMER_TYPES = Object.freeze(['athlete', 'teacher', 'snackFan', 'hurried', 'richStudent', 'mysterious'])
+const CUSTOMER_HINT_TEXT = Object.freeze({
+  athlete: '运动学生今天更活跃',
+  teacher: '今天老师顾客比较多',
+  snackFan: '今天小吃货比较多',
+  hurried: '赶时间的学生今天不少',
+  richStudent: '土豪学生今天可能会来',
+  mysterious: '今天有神秘顾客光临'
+})
+const CUSTOMER_HINT_RARITY = Object.freeze(['richStudent', 'mysterious', 'hurried', 'snackFan', 'teacher', 'athlete'])
+
+export function getCustomerHint(customerPlan) {
+  if (!Array.isArray(customerPlan) || customerPlan.length === 0) return ''
+  const counts = {}
+  for (const order of customerPlan) {
+    const type = order && order.customerType
+    if (HINTABLE_CUSTOMER_TYPES.includes(type)) counts[type] = (counts[type] || 0) + 1
+  }
+  if ((counts.mysterious || 0) >= 1) return CUSTOMER_HINT_TEXT.mysterious
+  const candidates = HINTABLE_CUSTOMER_TYPES.filter((type) => (counts[type] || 0) >= 2 && type !== 'mysterious')
+  if (candidates.length === 0) return ''
+  let best = null
+  for (const type of candidates) {
+    if (!best) { best = type; continue }
+    if ((counts[type] || 0) > (counts[best] || 0)) { best = type; continue }
+    if ((counts[type] || 0) === (counts[best] || 0)) {
+      if (CUSTOMER_HINT_RARITY.indexOf(type) < CUSTOMER_HINT_RARITY.indexOf(best)) best = type
+    }
+  }
+  return CUSTOMER_HINT_TEXT[best] || ''
 }

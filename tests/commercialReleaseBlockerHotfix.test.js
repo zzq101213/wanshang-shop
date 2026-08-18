@@ -5,6 +5,7 @@ import test from 'node:test'
 import { fullEditionConfig } from '../src/common/config/edition.js'
 import { challenges } from '../src/common/config/challenges.js'
 import { events } from '../src/common/config/events.js'
+import { getCustomerHint } from '../src/common/core/demandEngine.js'
 import {
   SAVE_SESSION_STATE,
   createGameController
@@ -403,7 +404,8 @@ test('FULL high-day cold entry does not redirect while entitlement is still load
     events,
     challenges,
     GAMEPLAY_ENTRY,
-    guardCommercialGameplayEntry
+    guardCommercialGameplayEntry,
+    getCustomerHint
   })
   page.$app = {
     $def: {
@@ -416,7 +418,8 @@ test('FULL high-day cold entry does not redirect while entitlement is still load
             currentDay: {
               eventId: 'sportsDay',
               challengeId: null,
-              dailyFocusHint: ''
+              dailyFocusHint: '',
+              customerPlan: []
             }
           }
         }

@@ -9,6 +9,8 @@
       <text class="focus-label" if="{{focusHint}}">市场风向</text>
       <text class="focus-hint" if="{{focusHint}}">{{focusHint}}</text>
       <text class="focus-hint" if="{{focusHintSecondary}}">{{focusHintSecondary}}</text>
+      <text class="focus-hint" if="{{focusHintThird}}">{{focusHintThird}}</text>
+      <text class="customer-hint" if="{{customerHint}}">{{customerHint}}</text>
       <text class="hint" if="{{!showStrategy}}">教学日：前两位顾客会耐心等候</text>
       <div class="steps-card">
         <text class="step-line">先完成进货</text>
@@ -26,6 +28,7 @@ import router from '@system.router'
 import { ROUTES } from '../../constants/routes.js'
 import { events } from '../../common/config/events.js'
 import { challenges } from '../../common/config/challenges.js'
+import { getCustomerHint } from '../../common/core/demandEngine.js'
 // COMMERCIAL_BOUNDARY_GUARD_START
 import {
   GAMEPLAY_ENTRY,
@@ -43,6 +46,8 @@ export default {
     challengeHint: '',
     focusHint: '',
     focusHintSecondary: '',
+    focusHintThird: '',
+    customerHint: '',
     errorMessage: ''
   },
 
@@ -83,9 +88,11 @@ export default {
     this.challengeHint = day.challengeId
       ? challengeHints[day.challengeId] || '完成今日目标可获得奖励'
       : ''
-    const focusLines = (day.dailyFocusHint || '').split('\n').filter((line) => line).slice(0, 2)
+    const focusLines = (day.dailyFocusHint || '').split('\n').filter((line) => line).slice(0, 3)
     this.focusHint = focusLines[0] || ''
     this.focusHintSecondary = focusLines[1] || ''
+    this.focusHintThird = focusLines[2] || ''
+    this.customerHint = getCustomerHint(day.customerPlan || [])
   },
 
   async goStock() {
@@ -180,6 +187,21 @@ export default {
   background-color: #fff3e5;
   color: #b0652c;
   font-size: 14px;
+  text-align: center;
+}
+
+.customer-hint {
+  width: 292px;
+  min-height: 20px;
+  margin-top: 4px;
+  padding-left: 8px;
+  padding-right: 8px;
+  border-width: 1px;
+  border-color: #9fd0c9;
+  border-radius: 10px;
+  background-color: #eaf7f4;
+  color: #397d75;
+  font-size: 13px;
   text-align: center;
 }
 
