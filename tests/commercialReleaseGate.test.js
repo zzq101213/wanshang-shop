@@ -75,6 +75,7 @@ test('frozen core audit matches the M3 business baseline', () => {
     result.approvedCommercialCoreHotfixes.map(({ path, status }) => ({ path, status })),
     [
       { path: 'src/common/config/upgrades.js', status: 'PASS' },
+      { path: 'src/common/config/version.js', status: 'PASS' },
       { path: 'src/common/core/customerGenerator.js', status: 'PASS' },
       { path: 'src/common/core/demandEngine.js', status: 'PASS' },
       { path: 'src/common/core/economy.js', status: 'PASS' },

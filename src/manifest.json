@@ -1,8 +1,8 @@
 {
   "package": "com.hunoi.wristshop",
   "name": "腕上小卖部",
-  "versionName": "1.3.20",
-  "versionCode": 44,
+  "versionName": "1.3.21",
+  "versionCode": 45,
   "minPlatformVersion": 1200,
   "icon": "/common/assets/ui/app_icon_round.png",
   "simulationVersion": "default",

@@ -16,11 +16,11 @@ test('Vela source boundary stays CommonJS', () => {
   assert.deepEqual(readJson('src/package.json'), { type: 'commonjs' })
 })
 
-test('release metadata stays at 1.3.20 Build44 for 336x480', () => {
+test('release metadata stays at 1.3.21 Build45 for 336x480', () => {
   const manifest = readJson('src/manifest.json')
-  assert.equal(manifest.versionName, '1.3.20')
-  assert.equal(manifest.versionCode, 44)
+  assert.equal(manifest.versionName, '1.3.21')
+  assert.equal(manifest.versionCode, 45)
   assert.equal(manifest.config.designWidth, 336)
-  assert.equal(versionConfig.versionName, '1.3.20')
-  assert.equal(versionConfig.versionCode, 44)
+  assert.equal(versionConfig.versionName, '1.3.21')
+  assert.equal(versionConfig.versionCode, 45)
 })

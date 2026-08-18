@@ -5,8 +5,8 @@
   "m3FinalArtifactSha256": "EF8E7EADB6EAFD738BB069EFEB45B2563F5D1FAED39FF158212279984BFA6612",
   "m3FinalArtifactName": "com.hunoi.wristshop.debug.1.3.20.rpk",
   "version": {
-    "versionName": "1.3.20",
-    "versionCode": 44,
+    "versionName": "1.3.21",
+    "versionCode": 45,
     "package": "com.hunoi.wristshop"
   },
   "licenseDomains": {
@@ -98,6 +98,11 @@
       "path": "src/common/validation/saveValidator.js",
       "reason": "V1.1 gameplay polish: normalize legacy shelfSlot6-without-shelfSlot5 saves additively without rerolling",
       "diffSha256": "37FEE27E744377817C7523CC6F152EA163F0C6B7FB06E6BAC199EA0F32C49D2F"
+    },
+    {
+      "path": "src/common/config/version.js",
+      "reason": "Community release 1.3.21: versionName 1.3.21 / versionCode 45 (monotonic bump from 1.3.20/44)",
+      "diffSha256": "D00B9F37847F975F0BF1A1D54ED59CFB25CBDED94311C5CD2D04B73C80FBA900"
     }
   ],
   "approvedCustomerArtAssets": [
