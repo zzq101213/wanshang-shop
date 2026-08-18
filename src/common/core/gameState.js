@@ -1,6 +1,14 @@
 import { balanceConfig } from '../config/balance.js'
 import { editionConfig } from '../config/edition.js'
+import { upgrades as upgradeRegistry } from '../config/upgrades.js'
 import { resolveEditionConfig } from './editionEngine.js'
+
+const defaultUpgrades = Object.freeze(
+  Object.keys(upgradeRegistry).reduce((acc, upgradeId) => {
+    acc[upgradeId] = false
+    return acc
+  }, {})
+)
 
 export function createDefaultGameState(config = editionConfig) {
   const edition = resolveEditionConfig(config)
@@ -15,12 +23,7 @@ export function createDefaultGameState(config = editionConfig) {
     shopLevel: 1,
     storeExp: 0,
     inventory: { candy: 0, water: 0, spicyStrip: 0, soda: 0 },
-    upgrades: {
-      extendedShelf: false,
-      newSign: false,
-      refrigerator: false,
-      fastCheckout: false
-    },
+    upgrades: { ...defaultUpgrades },
     statistics: {
       totalRevenue: 0,
       totalPurchaseCost: 0,

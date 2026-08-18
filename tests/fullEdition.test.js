@@ -52,6 +52,7 @@ test('full-only upgrades can be purchased and fast checkout adds one wait second
   const state = createDefaultGameState(fullEditionConfig)
   state.phase = 'SETTLEMENT'
   state.coins = 200
+  state.shopLevel = 3
 
   const purchase = purchaseUpgrade(state, 'fastCheckout', fullEditionConfig)
 

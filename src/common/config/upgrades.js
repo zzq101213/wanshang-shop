@@ -36,5 +36,25 @@ export const upgrades = Object.freeze({
     waitSecondsBonus: 1,
     minShopLevel: 3,
     fullOnly: true
+  }),
+  shelfSlot5: Object.freeze({
+    id: 'shelfSlot5',
+    name: '货架第五格',
+    price: 80,
+    fullRefund: 40,
+    description: '可上架商品+1',
+    shelfSlotsBonus: 1,
+    minShopLevel: 3,
+    fullOnly: true
+  }),
+  shelfSlot6: Object.freeze({
+    id: 'shelfSlot6',
+    name: '货架第六格',
+    price: 180,
+    fullRefund: 90,
+    description: '可上架商品+1',
+    shelfSlotsBonus: 1,
+    minShopLevel: 5,
+    fullOnly: true
   })
 })

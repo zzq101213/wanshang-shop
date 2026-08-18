@@ -2,7 +2,7 @@
   <div class="page">
     <div class="top-bar">
       <text class="title">进货 · 第{{day}}天</text>
-      <text class="sum-row">金币 {{coins}} · 库存 {{weightUsed}}/{{capacity}}格 · 上架 {{shelfCount}}/4</text>
+      <text class="sum-row">金币 {{coins}} · 库存 {{weightUsed}}/{{capacity}}格 · 上架 {{shelfCount}}/{{maxShelf}}</text>
     </div>
 
     <div class="list-area">
@@ -199,6 +199,7 @@ export default {
     capacity: 12,
     weightUsed: 0,
     shelfCount: 0,
+    maxShelf: 4,
     planCost: 0,
     remainingCoins: 0,
     errorMessage: '',
@@ -227,6 +228,7 @@ export default {
     const edition = game.getEditionConfig()
     this.day = state.day
     this.coins = state.coins
+    this.maxShelf = game.getMaxShelfProducts()
     this.capacity = state.upgrades.extendedShelf
       ? (balanceConfig.initialShelfWeight + balanceConfig.extendedShelfWeightBonus)
       : balanceConfig.initialShelfWeight
@@ -337,7 +339,7 @@ export default {
       p.onShelf = false
       p.shelfLabel = '上架'
     } else {
-      if (s.size >= 4) { this.errorMessage = '今日最多上架4种商品'; return }
+      if (s.size >= this.maxShelf) { this.errorMessage = '今日最多上架' + this.maxShelf + '种商品'; return }
       s.add(p.id)
       p.onShelf = true
       p.shelfLabel = '✓ 已上架'

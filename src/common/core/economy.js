@@ -1,8 +1,20 @@
 import { products } from '../config/products.js'
 import { events } from '../config/events.js'
+import { upgrades as upgradeConfig } from '../config/upgrades.js'
 import { ERROR_CODES } from '../../constants/errorCodes.js'
 import { toNonNegativeInteger } from '../utils/numberUtils.js'
 import { balanceConfig } from '../config/balance.js'
+
+export function getMaxShelfProducts(ownedUpgrades) {
+  let slots = Number(balanceConfig.maxShelfProducts) || 4
+  for (const upgradeId of Object.keys(upgradeConfig || {})) {
+    const bonus = upgradeConfig[upgradeId] && upgradeConfig[upgradeId].shelfSlotsBonus
+    if (ownedUpgrades && ownedUpgrades[upgradeId] === true && Number(bonus) > 0) {
+      slots += Number(bonus)
+    }
+  }
+  return slots
+}
 
 export function calcInventoryWeight(inventory) {
   let weight = 0

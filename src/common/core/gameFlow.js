@@ -1,7 +1,7 @@
 import { editionConfig as defaultEditionConfig } from '../config/edition.js'
 import { products } from '../config/products.js'
 import { balanceConfig } from '../config/balance.js'
-import { applyStockPlan } from './economy.js'
+import { applyStockPlan, getMaxShelfProducts } from './economy.js'
 import { advancePhase } from './phaseManager.js'
 import { clamp } from '../utils/clamp.js'
 import { deepClone } from '../utils/deepClone.js'
@@ -57,7 +57,7 @@ export function beginBasicDay(gameState, seed, editionConfig = defaultEditionCon
       for (const pid of prev) {
         if (unlockedSet.has(pid) && !inherited.includes(pid)) inherited.push(pid)
       }
-      currentDay.shelfProductIds = inherited.length > 0 ? inherited : unlockedAll.slice(0, 4)
+      currentDay.shelfProductIds = inherited.length > 0 ? inherited : unlockedAll.slice(0, getMaxShelfProducts(state.upgrades))
     }
   }
 
@@ -84,16 +84,17 @@ export function startBusiness(gameState, purchasePlan, editionConfig = defaultEd
   const shelfProductIds = state.currentDay && state.currentDay.shelfProductIds
   if (!Array.isArray(shelfProductIds)) {
     const unlocked = getUnlockedProductIds(editionConfig, state.upgrades, state.shopLevel)
-    state.currentDay.shelfProductIds = unlocked.slice(0, 4)
+    state.currentDay.shelfProductIds = unlocked.slice(0, getMaxShelfProducts(state.upgrades))
   }
   const shelf = Array.isArray(state.currentDay && state.currentDay.shelfProductIds)
     ? state.currentDay.shelfProductIds
     : []
+  const maxShelfProducts = getMaxShelfProducts(state.upgrades)
   if (shelf.length === 0) {
     return { ok: false, code: 'NO_SHELF_PRODUCTS', message: '请至少选择1种商品上架' }
   }
-  if (shelf.length > balanceConfig.maxShelfProducts) {
-    return { ok: false, code: 'TOO_MANY_SHELF_PRODUCTS', message: '今日最多上架' + balanceConfig.maxShelfProducts + '种商品' }
+  if (shelf.length > maxShelfProducts) {
+    return { ok: false, code: 'TOO_MANY_SHELF_PRODUCTS', message: '今日最多上架' + maxShelfProducts + '种商品' }
   }
   for (const pid of shelf) {
     if (!getProductAvailability(editionConfig, state.upgrades, pid, state.shopLevel).available) {

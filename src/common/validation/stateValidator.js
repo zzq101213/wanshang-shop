@@ -1,4 +1,5 @@
 import { sumInventory } from '../utils/numberUtils.js'
+import { getMaxShelfProducts } from '../core/economy.js'
 
 const PHASES_REQUIRING_DAY = Object.freeze([
   'DAILY_BRIEFING',
@@ -42,6 +43,13 @@ export function validateGameState(state) {
     }
     if (PHASES_REQUIRING_DAY.includes(state.phase) && (!Array.isArray(dayState.customerPlan) || dayState.customerPlan.length === 0)) {
       errors.push({ path: 'currentDay.customerPlan', message: '当前营业日缺少顾客计划' })
+    }
+    const maxShelfProducts = getMaxShelfProducts(state.upgrades)
+    if (
+      Array.isArray(dayState.shelfProductIds) &&
+      new Set(dayState.shelfProductIds).size > maxShelfProducts
+    ) {
+      errors.push({ path: 'currentDay.shelfProductIds', message: '上架商品数量超过货架槽位' })
     }
     if (dayState.productSales && typeof dayState.productSales === 'object') {
       for (const productId of Object.keys(dayState.productSales)) {
