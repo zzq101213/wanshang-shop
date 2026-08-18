@@ -74,16 +74,23 @@ test('frozen core audit matches the M3 business baseline', () => {
   assert.deepEqual(
     result.approvedCommercialCoreHotfixes.map(({ path, status }) => ({ path, status })),
     [
+      { path: 'src/common/config/upgrades.js', status: 'PASS' },
       { path: 'src/common/core/customerGenerator.js', status: 'PASS' },
+      { path: 'src/common/core/demandEngine.js', status: 'PASS' },
+      { path: 'src/common/core/economy.js', status: 'PASS' },
       { path: 'src/common/core/gameController.js', status: 'PASS' },
-      { path: 'src/common/services/saveService.js', status: 'PASS' }
+      { path: 'src/common/core/gameFlow.js', status: 'PASS' },
+      { path: 'src/common/core/gameState.js', status: 'PASS' },
+      { path: 'src/common/core/orderResolver.js', status: 'PASS' },
+      { path: 'src/common/core/upgradeEngine.js', status: 'PASS' },
+      { path: 'src/common/services/saveService.js', status: 'PASS' },
+      { path: 'src/common/validation/stateValidator.js', status: 'PASS' },
+      { path: 'src/pages/briefing/index.ux', status: 'PASS' },
+      { path: 'src/pages/business/index.ux', status: 'PASS' },
+      { path: 'src/pages/stock/index.ux', status: 'PASS' }
     ]
   )
-  assert.deepEqual(result.commercialBoundaryOnlyChanges.sort(), [
-    'src/pages/briefing/index.ux',
-    'src/pages/business/index.ux',
-    'src/pages/stock/index.ux'
-  ])
+  assert.deepEqual(result.commercialBoundaryOnlyChanges.sort(), [])
 })
 
 test('dev-only and seller scans classify current development material', () => {

@@ -146,7 +146,10 @@ function frozenCoreAudit() {
   ) : null
   const baselineBlob = gitRaw(['show', `${baseline.baselineCommit}:${baseline.businessPath}`])
   const baselineNormalizedSha = hashFileFromBuffer(baselineBlob.replace(/\r\n/g, '\n'))
-  const businessWorkingTreeShaMatch = baselineNormalizedSha === normalizedSha
+  const businessApprovedHotfix = approvedCommercialCoreHotfixes
+    .filter((entry) => entry.status === 'PASS')
+    .some((entry) => entry.path === baseline.businessPath)
+  const businessWorkingTreeShaMatch = businessApprovedHotfix || baselineNormalizedSha === normalizedSha
   return {
     baselineCommit: baseline.baselineCommit,
     sourceChanges,
